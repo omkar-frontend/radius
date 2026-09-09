@@ -1,0 +1,134 @@
+import type {
+  AttendanceRow, CheckInResult, Gym, Mood, NearbyGym, Profile, Stats, User,
+} from '@/lib/types';
+import { supabase } from '@/lib/supabase';
+
+const BASE = (import.meta.env.VITE_BACKEND_URL ?? 'http://localhost:5001').replace(/\/$/, '');
+
+const localTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+export class ApiError extends Error {
+  status: number;
+  details?: { field: string; message: string }[];
+  constructor(status: number, message: string, details?: ApiError['details']) {
+    super(message);
+    this.status = status;
+    this.details = details;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Bearer token
+ *
+ * supabase.auth.getSession() re-reads and re-parses storage on every call, and
+ * this runs before every request -- four times for one dashboard load. Mirror
+ * the token here and let onAuthStateChange keep it current.
+ * ------------------------------------------------------------------------- */
+let cachedToken: string | null = null;
+let cachedExpiresAt: number | null = null;
+/** True once onAuthStateChange has told us definitively whether a session exists. */
+let sessionResolved = false;
+
+/** Refresh slightly early so a token never goes out mid-flight. */
+const EXPIRY_MARGIN_SECONDS = 60;
+
+function remember(session: { access_token: string; expires_at?: number } | null) {
+  cachedToken = session?.access_token ?? null;
+  cachedExpiresAt = session?.expires_at ?? null;
+}
+
+// Fires immediately with INITIAL_SESSION, then on sign-in, sign-out and refresh.
+supabase.auth.onAuthStateChange((_event, session) => {
+  remember(session);
+  sessionResolved = true;
+});
+
+function cachedTokenIsUsable() {
+  if (!cachedToken || !cachedExpiresAt) return false;
+  return cachedExpiresAt - EXPIRY_MARGIN_SECONDS > Date.now() / 1000;
+}
+
+async function getAccessToken(): Promise<string | null> {
+  if (cachedTokenIsUsable()) return cachedToken;
+  // Signed out, and we know it — don't pay for a storage read to confirm.
+  if (sessionResolved && cachedToken === null) return null;
+  // Cold start, or at/near expiry — getSession refreshes it for us.
+  const { data } = await supabase.auth.getSession();
+  remember(data.session);
+  return cachedToken;
+}
+
+/* ------------------------------------------------------------------------- */
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await getAccessToken();
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/api${path}`, {
+      ...init,
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        // Only the browser knows this. The API uses it to seed a profile for a
+        // user who somehow has none, so their check-ins land on the right
+        // calendar day instead of silently defaulting to UTC.
+        'X-Time-Zone': localTimezone(),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, 'Cannot reach the server. Is the backend running?');
+  }
+
+  const text = await res.text();
+  const body = text ? JSON.parse(text) : null;
+
+  if (!res.ok) throw new ApiError(res.status, body?.error ?? res.statusText, body?.details);
+  return body as T;
+}
+
+const qs = (params: Record<string, string | number | undefined>) =>
+  '?' + new URLSearchParams(
+    Object.entries(params)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => [k, String(v)]),
+  ).toString();
+
+export const api = {
+  /** Profile only — auth itself is supabase.auth, straight from the browser. */
+  profile: {
+    get: () => request<{ user: User; profile: Profile | null }>('/profile'),
+    update: (body: Partial<{ displayName: string; avatarEmoji: string; timezone: string; weeklyGoal: number }>) =>
+      request<{ profile: Profile }>('/profile', { method: 'PATCH', body: JSON.stringify(body) }),
+  },
+
+  gyms: {
+    list: () => request<{ gyms: Gym[] }>('/gyms'),
+    nearby: (lat: number, lng: number) =>
+      request<{ gyms: NearbyGym[] }>('/gyms/nearby' + qs({ lat, lng })),
+    create: (body: {
+      name: string; address?: string | null; latitude: number; longitude: number;
+      radiusMeters: number; accent: string;
+    }) => request<{ gym: Gym }>('/gyms', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id: string, body: Record<string, unknown>) =>
+      request<{ gym: Gym }>(`/gyms/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    remove: (id: string) => request<{ ok: true }>(`/gyms/${id}`, { method: 'DELETE' }),
+  },
+
+  attendance: {
+    checkIn: (body: {
+      latitude: number; longitude: number; accuracy?: number;
+      gymId?: string; note?: string; mood?: Mood;
+    }) => request<CheckInResult>('/attendance/check-in', { method: 'POST', body: JSON.stringify(body) }),
+    list: (params: { from?: string; to?: string; limit?: number } = {}) =>
+      request<{ attendance: AttendanceRow[] }>('/attendance' + qs(params)),
+    stats: () => request<{ stats: Stats }>('/attendance/stats'),
+    calendar: (year: number, month: number) =>
+      request<{ days: { attendance_date: string; gym_name: string; accent: string; checked_in_at: string; mood: Mood | null; note: string | null }[] }>(
+        '/attendance/calendar' + qs({ year, month }),
+      ),
+    amend: (id: string, body: { note?: string | null; mood?: Mood | null }) =>
+      request<{ attendance: { id: string } }>(`/attendance/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  },
+};
