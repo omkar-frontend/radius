@@ -6,7 +6,8 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
-    "start": "node --env-file-if-exists=.env src/server.js"
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "reminders": "node --env-file-if-exists=.env scripts/send-reminders.js"
   },
   "engines": {
     "node": ">=22"
@@ -17,6 +18,7 @@
     "express": "^5.2.1",
     "helmet": "^8.3.0",
     "morgan": "^1.12.0",
+    "web-push": "^3.6.7",
     "zod": "^4.5.4"
   }
 }

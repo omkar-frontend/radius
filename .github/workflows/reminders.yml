@@ -1,0 +1,37 @@
+# The evening nudge.
+#
+# Runs every half hour. That is not a typo: gym.due_reminders() allows at most
+# one push per device per local day, so extra runs cost nothing and give the
+# job several chances to land inside someone's two-hour window -- which matters
+# because GitHub's scheduler is best-effort and often runs late.
+name: Send reminders
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'   # UTC. Timezones are handled per-user in SQL.
+  workflow_dispatch:          # so you can fire one by hand to test
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+        working-directory: backend
+
+      - run: node scripts/send-reminders.js
+        working-directory: backend
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          APP_URL: ${{ secrets.APP_URL }}

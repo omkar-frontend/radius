@@ -17,6 +17,9 @@ export const env = {
   supabaseUrl: process.env.SUPABASE_URL,
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
   dbSchema: process.env.SUPABASE_DB_SCHEMA ?? 'gym',
+  // Optional: without it /api/push/key answers 501 and reminders stay off.
+  // The private half belongs to the sender job, never to this process.
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null,
 };
 
 export const isProd = env.nodeEnv === 'production';

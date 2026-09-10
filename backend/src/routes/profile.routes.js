@@ -17,7 +17,7 @@ import { asyncRoute, fromSupabase } from '../middleware/error.js';
 const router = Router();
 router.use(requireAuth);
 
-const COLUMNS = 'id, display_name, avatar_emoji, timezone, weekly_goal, created_at';
+const COLUMNS = 'id, display_name, avatar_emoji, timezone, weekly_goal, reminder_enabled, reminder_hour, created_at';
 
 /**
  * A bad timezone is not a cosmetic problem: gym.user_local_date() does
@@ -112,16 +112,22 @@ const profilePatch = z
     avatarEmoji: z.string().trim().min(1).max(8).optional(),
     timezone: ianaTimezone.optional(),
     weeklyGoal: z.number().int().min(1).max(7).optional(),
+    reminderEnabled: z.boolean().optional(),
+    // Local hour in the profile's own timezone, which is why it lives here
+    // rather than on the device.
+    reminderHour: z.number().int().min(0).max(23).optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 
 router.patch('/', validate(profilePatch), asyncRoute(async (req, res) => {
-  const { displayName, avatarEmoji, timezone, weeklyGoal } = req.body;
+  const { displayName, avatarEmoji, timezone, weeklyGoal, reminderEnabled, reminderHour } = req.body;
   const patch = {
     ...(displayName !== undefined && { display_name: displayName }),
     ...(avatarEmoji !== undefined && { avatar_emoji: avatarEmoji }),
     ...(timezone !== undefined && { timezone }),
     ...(weeklyGoal !== undefined && { weekly_goal: weeklyGoal }),
+    ...(reminderEnabled !== undefined && { reminder_enabled: reminderEnabled }),
+    ...(reminderHour !== undefined && { reminder_hour: reminderHour }),
   };
 
   // upsert, not update: a user who predates this app's trigger (likely on a

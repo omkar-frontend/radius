@@ -99,8 +99,19 @@ export const api = {
   /** Profile only — auth itself is supabase.auth, straight from the browser. */
   profile: {
     get: () => request<{ user: User; profile: Profile | null }>('/profile'),
-    update: (body: Partial<{ displayName: string; avatarEmoji: string; timezone: string; weeklyGoal: number }>) =>
+    update: (body: Partial<{
+      displayName: string; avatarEmoji: string; timezone: string; weeklyGoal: number;
+      reminderEnabled: boolean; reminderHour: number;
+    }>) =>
       request<{ profile: Profile }>('/profile', { method: 'PATCH', body: JSON.stringify(body) }),
+  },
+
+  push: {
+    key: () => request<{ key: string }>('/push/key'),
+    subscribe: (body: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+      request<{ subscription: { id: string } }>('/push/subscribe', { method: 'POST', body: JSON.stringify(body) }),
+    remove: (endpoint: string) =>
+      request<{ ok: true }>('/push/subscribe', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
   },
 
   gyms: {

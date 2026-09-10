@@ -8,6 +8,7 @@ import { errorHandler, notFound } from './middleware/error.js';
 import profileRoutes from './routes/profile.routes.js';
 import gymRoutes from './routes/gyms.routes.js';
 import attendanceRoutes from './routes/attendance.routes.js';
+import pushRoutes from './routes/push.routes.js';
 
 export function createApp() {
   const app = express();
@@ -29,6 +30,7 @@ export function createApp() {
   app.use('/api/profile', profileRoutes);
   app.use('/api/gyms', gymRoutes);
   app.use('/api/attendance', attendanceRoutes);
+  app.use('/api/push', pushRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

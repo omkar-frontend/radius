@@ -1,13 +1,15 @@
 import * as React from 'react';
-import { Loader2 } from 'lucide-react';
+import { BellRing, Loader2, Share } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTheme, type Theme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { browserTimezone, useAuth } from '@/context/auth';
 import { api, ApiError } from '@/lib/api';
+import { disablePush, enablePush, readPushState, type PushState } from '@/lib/push';
 import { cn } from '@/lib/utils';
 
 const EMOJIS = ['🌿', '🌻', '🔥', '🐢', '🦊', '🌙', '⚡️', '🫧', '🍋', '🧊'];
@@ -130,7 +132,9 @@ export function SettingsPage() {
         </div>
       </Card>
 
-      <Card className="animate-rise" style={{ animationDelay: '0.1s' }}>
+      <ReminderCard />
+
+      <Card className="animate-rise" style={{ animationDelay: '0.15s' }}>
         <CardHeader>
           <CardTitle className="font-display">Time zone</CardTitle>
           <CardDescription>
@@ -150,6 +154,131 @@ export function SettingsPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+function hourLabel(h: number) {
+  return new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
+}
+
+/**
+ * The evening nudge.
+ *
+ * Two separate things are being set here, and the copy has to keep them
+ * straight: the *hour* belongs to the account (it is read in the profile's
+ * timezone by the sender), while the *subscription* belongs to this browser on
+ * this device. Turning the switch off only silences the device you are on.
+ */
+function ReminderCard() {
+  const { profile, setProfile } = useAuth();
+  const [push, setPush] = React.useState<PushState | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  const refresh = React.useCallback(() => {
+    void readPushState().then(setPush).catch(() => setPush(null));
+  }, []);
+
+  React.useEffect(refresh, [refresh]);
+
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    try {
+      if (on) {
+        await enablePush();
+        const { profile: next } = await api.profile.update({ reminderEnabled: true });
+        setProfile(next);
+        toast.success('This device will be nudged 🔔');
+      } else {
+        await disablePush();
+        const { profile: next } = await api.profile.update({ reminderEnabled: false });
+        setProfile(next);
+        toast('Nudges off.');
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError || err instanceof Error ? err.message : 'Could not change that.');
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+
+  const setHour = async (hour: number) => {
+    setBusy(true);
+    try {
+      const { profile: next } = await api.profile.update({ reminderHour: hour });
+      setProfile(next);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not save that.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const on = !!push?.subscribed && !!profile?.reminder_enabled;
+
+  return (
+    <Card className="animate-rise" style={{ animationDelay: '0.1s' }}>
+      <CardHeader>
+        <CardTitle className="font-display">Evening nudge</CardTitle>
+        <CardDescription className="text-pretty">
+          A notification if the day is still unmarked by the hour you pick — read in your own
+          time zone, so it follows you around.
+        </CardDescription>
+      </CardHeader>
+
+      {push?.support === 'needs-install' ? (
+        <div className="flex gap-3 rounded-2xl bg-butter/25 px-4 py-3 text-sm text-pretty">
+          <Share className="mt-0.5 size-4 shrink-0" />
+          <span>
+            On iPhone, notifications only work once this is on your Home Screen. Tap
+            <strong> Share</strong>, then <strong>Add to Home Screen</strong>, and open it from
+            there — this setting will be waiting.
+          </span>
+        </div>
+      ) : push?.support === 'unsupported' ? (
+        <p className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-pretty text-muted-foreground">
+          This browser cannot do notifications. Try it on your phone.
+        </p>
+      ) : (
+        <>
+          <Label className="flex cursor-pointer items-center justify-between gap-4 text-sm font-semibold">
+            <span className="flex items-center gap-2">
+              <BellRing className="size-4" /> Nudge me on this device
+            </span>
+            <Switch checked={on} disabled={busy} onCheckedChange={(v) => void toggle(v)} />
+          </Label>
+
+          {push?.permission === 'denied' && (
+            <p className="text-xs text-pretty text-muted-foreground">
+              Notifications are blocked for this app in your browser settings — the switch cannot
+              turn itself back on until you allow them there.
+            </p>
+          )}
+
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="reminder-hour" className="text-sm font-semibold">At</Label>
+            <select
+              id="reminder-hour"
+              value={profile?.reminder_hour ?? 20}
+              disabled={busy}
+              onChange={(e) => void setHour(Number(e.target.value))}
+              className="h-10 rounded-xl border border-border bg-card px-3 text-sm font-semibold"
+            >
+              {HOURS.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+            </select>
+          </div>
+
+          <p className="text-xs text-pretty text-muted-foreground">
+            Only devices you have switched on get nudged, and nothing is sent on a day you have
+            already marked.
+          </p>
+        </>
+      )}
+    </Card>
   );
 }
 

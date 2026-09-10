@@ -9,6 +9,10 @@ export type Profile = {
   avatar_emoji: string;
   timezone: string;
   weekly_goal: number;
+  /** Whether the account wants an evening nudge at all. */
+  reminder_enabled: boolean;
+  /** Hour of that nudge, 0-23, read in the profile's own timezone. */
+  reminder_hour: number;
   created_at: string;
 };
 
