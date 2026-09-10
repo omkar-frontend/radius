@@ -275,3 +275,69 @@
   cursor: grab;
 }
 .gt-pin:active span { cursor: grabbing; }
+
+/* ---------------------------------------------------------------------------
+   The fence slider. A native range input is nearly invisible against a warm
+   background, and this is the control that decides whether a check-in is even
+   possible -- so it gets a proper track, a filled portion and a thumb you can
+   actually see. `--fill` is set inline from the current value.
+   --------------------------------------------------------------------------- */
+.range-fence {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;              /* generous hit area, not the visible track */
+  background: transparent;
+  cursor: pointer;
+}
+
+.range-fence::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    to right,
+    var(--primary) 0 var(--fill, 0%),
+    color-mix(in oklab, var(--muted-foreground) 18%, var(--muted)) var(--fill, 0%) 100%
+  );
+}
+.range-fence::-moz-range-track {
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    to right,
+    var(--primary) 0 var(--fill, 0%),
+    color-mix(in oklab, var(--muted-foreground) 18%, var(--muted)) var(--fill, 0%) 100%
+  );
+}
+
+.range-fence::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 3px solid var(--primary);
+  box-shadow: 0 1px 6px oklch(0 0 0 / 0.28);
+  /* Centre the thumb on a 12px-tall track box: (12 - 22) / 2. */
+  margin-top: -6px;
+  transition: box-shadow 0.15s ease;
+}
+.range-fence::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 3px solid var(--primary);
+  box-shadow: 0 1px 6px oklch(0 0 0 / 0.28);
+}
+
+.range-fence:focus-visible::-webkit-slider-thumb,
+.range-fence:active::-webkit-slider-thumb {
+  box-shadow: 0 0 0 7px color-mix(in oklab, var(--primary) 22%, transparent);
+}
+.range-fence:focus-visible::-moz-range-thumb,
+.range-fence:active::-moz-range-thumb {
+  box-shadow: 0 0 0 7px color-mix(in oklab, var(--primary) 22%, transparent);
+}

@@ -8,6 +8,8 @@ type Props = {
   state: OrbState;
   distance?: number | null;
   radius?: number | null;
+  /** How sure the phone is of that distance, in metres. */
+  accuracy?: number | null;
   gymName?: string | null;
   onCheckIn: () => void;
 };
@@ -28,7 +30,7 @@ function warmth(distance?: number | null, radius?: number | null) {
   return Math.max(0, 1 - decades);
 }
 
-export function CheckInOrb({ state, distance, radius, gymName, onCheckIn }: Props) {
+export function CheckInOrb({ state, distance, radius, accuracy, gymName, onCheckIn }: Props) {
   const heat = warmth(distance, radius);
   const inRange = state === 'ready' || state === 'done';
   const clickable = state === 'ready';
@@ -39,7 +41,12 @@ export function CheckInOrb({ state, distance, radius, gymName, onCheckIn }: Prop
     'no-gyms': { title: 'No places yet', sub: 'Pin your gym first' },
     far: {
       title: distance != null ? formatDistance(distance) : 'Somewhere out there',
-      sub: gymName ? `from ${gymName}` : 'from your nearest place',
+      // The ± is not decoration: at a 20 m fence a ±15 m reading is the
+      // difference between "go closer" and "your phone cannot tell yet".
+      sub: [
+        gymName ? `from ${gymName}` : 'from your nearest place',
+        accuracy != null ? `± ${formatDistance(accuracy)}` : null,
+      ].filter(Boolean).join(' · '),
     },
     ready: { title: "You're here!", sub: 'Tap to mark today' },
     busy: { title: 'One second…', sub: 'Marking you present' },

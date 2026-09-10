@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Crosshair, Loader2, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Crosshair, Loader2, MapPin, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -22,6 +22,10 @@ import { cn } from '@/lib/utils';
 import type { Accent, Gym } from '@/lib/types';
 
 const ACCENTS: Accent[] = ['peach', 'sage', 'lavender', 'sky', 'butter', 'blush'];
+
+const RADIUS_MIN = 1;
+const RADIUS_MAX = 200;
+const clampRadius = (v: number) => Math.min(RADIUS_MAX, Math.max(RADIUS_MIN, Math.round(v)));
 
 /**
  * Leaflet is ~150 kB and only ever appears inside this dialog, so it is fetched
@@ -323,17 +327,43 @@ function GymDialog({
         </Button>
 
         <div className="space-y-2">
-          <Label htmlFor="gym-radius">
-            <MapPin className="size-3.5" />
-            Fence: {formatDistance(radius)}
-          </Label>
-          <input
-            id="gym-radius"
-            type="range" min={1} max={200} step={1}
-            value={radius}
-            onChange={(e) => setRadius(Number(e.target.value))}
-            className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[var(--primary)]"
-          />
+          <div className="flex items-baseline justify-between gap-3">
+            <Label htmlFor="gym-radius">
+              <MapPin className="size-3.5" />
+              Fence
+            </Label>
+            <output htmlFor="gym-radius" className="font-display text-lg leading-none font-bold tabular-nums">
+              {formatDistance(radius)}
+            </output>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Nudge
+              label="Shrink the fence by a metre"
+              disabled={radius <= RADIUS_MIN}
+              onNudge={() => setRadius((r) => clampRadius(r - 1))}
+            >
+              <Minus />
+            </Nudge>
+
+            <input
+              id="gym-radius"
+              type="range" min={RADIUS_MIN} max={RADIUS_MAX} step={1}
+              value={radius}
+              onChange={(e) => setRadius(clampRadius(Number(e.target.value)))}
+              className="range-fence flex-1"
+              // Paints the filled part of the track up to the current value.
+              style={{ '--fill': `${((radius - RADIUS_MIN) / (RADIUS_MAX - RADIUS_MIN)) * 100}%` } as React.CSSProperties}
+            />
+
+            <Nudge
+              label="Widen the fence by a metre"
+              disabled={radius >= RADIUS_MAX}
+              onNudge={() => setRadius((r) => clampRadius(r + 1))}
+            >
+              <Plus />
+            </Nudge>
+          </div>
           <p className="text-xs text-pretty text-muted-foreground">
             {radius <= 5
               ? 'Very strict. Phone GPS is usually only sure to 10–30 m, so this may refuse you even inside the building.'
@@ -368,5 +398,63 @@ function GymDialog({
         </DialogFooter>
       </form>
     </DialogContent>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A step button for the fence slider. Holding it repeats, because nudging from
+ * 2 m to 30 m one click at a time would be a chore.
+ */
+function Nudge({
+  children, label, disabled, onNudge,
+}: {
+  children: React.ReactNode;
+  label: string;
+  disabled: boolean;
+  onNudge: () => void;
+}) {
+  const timers = React.useRef<{ delay?: number; tick?: number }>({});
+
+  // Named so it can unsubscribe itself without capturing a half-initialised
+  // binding of the const it is assigned to.
+  const stop = React.useCallback(function stopRepeat() {
+    window.clearTimeout(timers.current.delay);
+    window.clearInterval(timers.current.tick);
+    timers.current = {};
+    window.removeEventListener('pointerup', stopRepeat);
+  }, []);
+
+  React.useEffect(() => stop, [stop]);
+
+  // Holding to a bound disables the button mid-press, and a disabled element
+  // fires no pointerup -- so the release is caught on the window instead.
+  React.useEffect(() => { if (disabled) stop(); }, [disabled, stop]);
+
+  const start = () => {
+    if (disabled) return;
+    onNudge();
+    window.addEventListener('pointerup', stop);
+    timers.current.delay = window.setTimeout(() => {
+      timers.current.tick = window.setInterval(onNudge, 80);
+    }, 400);
+  };
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      aria-label={label}
+      disabled={disabled}
+      onPointerDown={start}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      className="shrink-0 rounded-full"
+    >
+      {children}
+    </Button>
   );
 }

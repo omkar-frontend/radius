@@ -33,7 +33,7 @@ function greeting(hour: number) {
 
 export function TodayPage() {
   const { profile } = useAuth();
-  const { fix, error: geoError, loading: geoLoading, retry } = useGeolocation(true);
+  const { fix, error: geoError, loading: geoLoading, settling, retry } = useGeolocation(true);
 
   const [gyms, setGyms] = React.useState<Gym[] | null>(null);
   const [stats, setStats] = React.useState<Stats | null>(null);
@@ -89,7 +89,9 @@ export function TodayPage() {
     : alreadyToday ? 'done'
     : geoError ? 'blocked'
     : gyms && gyms.filter((g) => g.is_active).length === 0 ? 'no-gyms'
-    : !fix || geoLoading ? 'locating'
+    // `settling` keeps the first coarse fix from announcing that you are far
+    // away, or letting you tap while the reading is still swinging about.
+    : !fix || geoLoading || settling ? 'locating'
     : inRange ? 'ready'
     : 'far';
 
@@ -151,6 +153,7 @@ export function TodayPage() {
             state={orbState}
             distance={nearest?.distance ?? null}
             radius={nearest?.gym.radius_meters ?? null}
+            accuracy={fix?.accuracy ?? null}
             gymName={nearest?.gym.name ?? null}
             onCheckIn={handleCheckIn}
           />
