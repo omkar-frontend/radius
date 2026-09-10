@@ -77,7 +77,11 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title ?? 'GymTrack', {
       body: data.body ?? 'No mark yet today.',
       icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      // Not the app icon. Android discards a badge's colours and paints its
+      // ALPHA channel as a flat white shape in the status bar -- and the app
+      // icon is opaque to its corners, so its silhouette is a plain square.
+      // badge-96.png is the same mark drawn as a transparent-backed cut-out.
+      badge: '/badge-96.png',
       // A tag means a second nudge replaces the first rather than stacking.
       tag: data.tag ?? 'gymtrack',
       data: { url: data.url ?? '/' },
