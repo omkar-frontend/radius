@@ -117,8 +117,8 @@ export function AuthPage() {
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>
                 <Input
-                  id="password" name="password" type="password" required minLength={8}
-                  placeholder="at least 8 characters"
+                  id="password" name="password" type="password" required minLength={6}
+                  placeholder="at least 6 characters"
                   autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                 />
               </div>

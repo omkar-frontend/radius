@@ -23,6 +23,14 @@ import type { Accent, Gym } from '@/lib/types';
 
 const ACCENTS: Accent[] = ['peach', 'sage', 'lavender', 'sky', 'butter', 'blush'];
 
+/**
+ * Leaflet is ~150 kB and only ever appears inside this dialog, so it is fetched
+ * the first time someone opens the form rather than on first paint.
+ */
+const MapPicker = React.lazy(() =>
+  import('@/components/map-picker').then((m) => ({ default: m.MapPicker })),
+);
+
 export function PlacesPage() {
   const { fix, loading: geoLoading, error: geoError } = useGeolocation(true);
   const [gyms, setGyms] = React.useState<Gym[] | null>(null);
@@ -203,10 +211,28 @@ function GymDialog({
   const [accent, setAccent] = React.useState<Accent>(gym?.accent ?? 'peach');
   const [busy, setBusy] = React.useState(false);
 
+  /**
+   * The two text fields stay the single source of truth. The map reads this
+   * parsed form and writes back through setPoint, so typing and tapping are
+   * the same edit and can never disagree.
+   */
+  const point = React.useMemo(() => {
+    const latitude = Number(lat);
+    const longitude = Number(lng);
+    if (!lat.trim() || !lng.trim()) return null;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+    if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+    return { latitude, longitude };
+  }, [lat, lng]);
+
+  const setPoint = React.useCallback((latitude: number, longitude: number) => {
+    setLat(latitude.toFixed(7));
+    setLng(longitude.toFixed(7));
+  }, []);
+
   const useMyLocation = () => {
     if (!fix) return;
-    setLat(fix.latitude.toFixed(7));
-    setLng(fix.longitude.toFixed(7));
+    setPoint(fix.latitude, fix.longitude);
     toast(`Pinned to where you are (±${formatDistance(fix.accuracy)}).`);
   };
 
@@ -273,6 +299,23 @@ function GymDialog({
               required inputMode="decimal" placeholder="73.8567" />
           </div>
         </div>
+
+        <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+          <MapPicker
+            latitude={point?.latitude ?? null}
+            longitude={point?.longitude ?? null}
+            radius={radius}
+            accent={accent}
+            fallback={fix}
+            onPick={setPoint}
+            className="h-64 w-full overflow-hidden rounded-2xl border"
+          />
+        </React.Suspense>
+        <p className="-mt-2 text-xs text-pretty text-muted-foreground">
+          {point
+            ? 'Tap the map or drag the pin to move it. The circle is your fence.'
+            : 'Tap the map to drop the pin — or type the coordinates above.'}
+        </p>
 
         <Button type="button" variant="outline" className="w-full" onClick={useMyLocation} disabled={!fix}>
           {geoLoading ? <Loader2 className="animate-spin" /> : <Crosshair />}
