@@ -68,10 +68,16 @@ function toKeyBytes(base64Url: string): Uint8Array {
  *
  * Must be called straight from a click: both Safari and Chrome ignore a
  * permission request that is not tied to a gesture.
+ *
+ * Turning this on is five round trips -- the permission prompt, the VAPID key,
+ * the service worker, the browser's own push service, and our subscribe call --
+ * and on a phone that adds up to seconds. `onStep` exists so the UI can say
+ * which of them is currently taking the time instead of going quiet.
  */
-export async function enablePush(): Promise<void> {
+export async function enablePush(onStep: (step: string) => void = () => {}): Promise<void> {
   if (pushSupport() !== 'ready') throw new Error('This browser cannot do notifications yet.');
 
+  onStep('Asking your browser for permission…');
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
     throw new Error(
@@ -81,6 +87,7 @@ export async function enablePush(): Promise<void> {
     );
   }
 
+  onStep('Waking the notification worker…');
   const { key } = await api.push.key();
   const registration = await navigator.serviceWorker.ready;
 
@@ -89,6 +96,7 @@ export async function enablePush(): Promise<void> {
   const existing = await registration.pushManager.getSubscription();
   if (existing) await existing.unsubscribe();
 
+  onStep('Registering this device…');
   const subscription = await registration.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: toKeyBytes(key) as BufferSource,
@@ -99,6 +107,7 @@ export async function enablePush(): Promise<void> {
     throw new Error('The browser returned an incomplete subscription.');
   }
 
+  onStep('Saving it to your account…');
   await api.push.subscribe({
     endpoint: json.endpoint,
     keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
@@ -106,7 +115,7 @@ export async function enablePush(): Promise<void> {
 }
 
 /** Unregister this device. Other devices keep their own subscriptions. */
-export async function disablePush(): Promise<void> {
+export async function disablePush(onStep: (step: string) => void = () => {}): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
   const registration = await navigator.serviceWorker.ready;
   const subscription = await registration.pushManager.getSubscription();
@@ -114,5 +123,6 @@ export async function disablePush(): Promise<void> {
 
   const endpoint = subscription.endpoint;
   await subscription.unsubscribe();
+  onStep('Forgetting this device…');
   await api.push.remove(endpoint);
 }

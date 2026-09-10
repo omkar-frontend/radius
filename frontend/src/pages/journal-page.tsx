@@ -77,7 +77,13 @@ export function JournalPage() {
                   row={row}
                   editing={editingId === row.id}
                   onEdit={() => setEditingId(editingId === row.id ? null : row.id)}
-                  onSaved={async () => { setEditingId(null); await load(); }}
+                  // Note and mood are the only editable fields, and we know
+                  // what they were just set to -- so patch the row here rather
+                  // than re-reading six months of journal to see one sentence.
+                  onSaved={(patch) => {
+                    setRows((prev) => prev?.map((r) => (r.id === row.id ? { ...r, ...patch } : r)) ?? prev);
+                    setEditingId(null);
+                  }}
                 />
               ))}
             </div>
@@ -90,7 +96,12 @@ export function JournalPage() {
 
 function EntryCard({
   row, editing, onEdit, onSaved,
-}: { row: AttendanceRow; editing: boolean; onEdit: () => void; onSaved: () => Promise<void> }) {
+}: {
+  row: AttendanceRow;
+  editing: boolean;
+  onEdit: () => void;
+  onSaved: (patch: { note: string | null; mood: Mood | null }) => void;
+}) {
   const [note, setNote] = React.useState(row.note ?? '');
   const [mood, setMood] = React.useState<Mood | null>(row.mood);
   const [busy, setBusy] = React.useState(false);
@@ -99,11 +110,13 @@ function EntryCard({
   const accent = row.gyms?.accent ?? 'peach';
 
   const save = async () => {
+    if (busy) return;
     setBusy(true);
+    const patch = { note: note.trim() || null, mood };
     try {
-      await api.attendance.amend(row.id, { note: note.trim() || null, mood });
+      await api.attendance.amend(row.id, patch);
       toast('Saved 🌿');
-      await onSaved();
+      onSaved(patch);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not save that.');
     } finally {
@@ -181,7 +194,7 @@ function EntryCard({
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" onClick={onEdit}>Cancel</Button>
               <Button size="sm" onClick={save} disabled={busy}>
-                {busy && <Loader2 className="animate-spin" />} Save
+                {busy && <Loader2 className="animate-spin" />} {busy ? 'Saving…' : 'Save'}
               </Button>
             </div>
           </div>

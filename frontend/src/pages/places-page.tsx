@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Crosshair, Loader2, MapPin, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Saving } from '@/components/saving';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
@@ -40,6 +41,16 @@ export function PlacesPage() {
   const [gyms, setGyms] = React.useState<Gym[] | null>(null);
   const [editing, setEditing] = React.useState<Gym | null>(null);
   const [open, setOpen] = React.useState(false);
+  /** Which cards have something in flight, so each one can say so itself. */
+  const [pending, setPending] = React.useState<Record<string, 'saving' | 'removing'>>({});
+
+  const mark = (id: string, state: 'saving' | 'removing' | null) =>
+    setPending((prev) => {
+      const next = { ...prev };
+      if (state) next[id] = state;
+      else delete next[id];
+      return next;
+    });
 
   const load = React.useCallback(async () => {
     try {
@@ -52,25 +63,58 @@ export function PlacesPage() {
 
   React.useEffect(() => { void load(); }, [load]);
 
-  const openNew = () => { setEditing(null); setOpen(true); };
-  const openEdit = (gym: Gym) => { setEditing(gym); setOpen(true); };
+  /*
+   * GymDialog is not unmounted when the dialog closes -- Radix only removes its
+   * content -- so its field state outlives a visit and "New place" would open
+   * holding whatever was typed last time. Bumping this remounts it, and doing
+   * so at open time rather than close time leaves the exit animation alone.
+   */
+  const [formKey, setFormKey] = React.useState(0);
+  const openNew = () => { setEditing(null); setFormKey((k) => k + 1); setOpen(true); };
+  const openEdit = (gym: Gym) => { setEditing(gym); setFormKey((k) => k + 1); setOpen(true); };
+
+  /*
+   * Every mutation used to be followed by a full re-list, so a tap cost two
+   * round trips before anything on screen moved. All three endpoints hand back
+   * the row they just wrote, so the list is patched from that instead -- one
+   * trip, and the card is right the moment it lands.
+   */
+  const upsert = (saved: Gym) => {
+    setGyms((prev) => {
+      const list = prev ?? [];
+      return list.some((g) => g.id === saved.id)
+        ? list.map((g) => (g.id === saved.id ? saved : g))
+        : [...list, saved];   // the API orders by created_at, so a new pin is last
+    });
+  };
 
   const remove = async (gym: Gym) => {
+    mark(gym.id, 'removing');
     try {
       await api.gyms.remove(gym.id);
+      setGyms((prev) => prev?.filter((g) => g.id !== gym.id) ?? prev);
       toast(`${gym.name} unpinned.`);
-      await load();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not remove it.');
+    } finally {
+      mark(gym.id, null);
     }
   };
 
   const toggleActive = async (gym: Gym) => {
+    const wanted = !gym.is_active;
+    // Move the switch now. A switch that waits on the network before it slides
+    // reads as a switch that does not work, and gets tapped again.
+    setGyms((prev) => prev?.map((g) => (g.id === gym.id ? { ...g, is_active: wanted } : g)) ?? prev);
+    mark(gym.id, 'saving');
     try {
-      await api.gyms.update(gym.id, { isActive: !gym.is_active });
-      await load();
+      const { gym: saved } = await api.gyms.update(gym.id, { isActive: wanted });
+      upsert(saved);
     } catch (err) {
+      setGyms((prev) => prev?.map((g) => (g.id === gym.id ? gym : g)) ?? prev);
       toast.error(err instanceof ApiError ? err.message : 'Could not update it.');
+    } finally {
+      mark(gym.id, null);
     }
   };
 
@@ -88,11 +132,13 @@ export function PlacesPage() {
             <Button size="lg" onClick={openNew}><Plus /> New place</Button>
           </DialogTrigger>
           <GymDialog
-            key={editing?.id ?? 'new'}
+            key={formKey}
             gym={editing}
             fix={fix}
             geoLoading={geoLoading}
-            onDone={async () => { setOpen(false); await load(); }}
+            // The list is patched before the dialog closes, so the new pin is
+            // already there behind it rather than appearing a beat later.
+            onSaved={(saved) => { upsert(saved); setOpen(false); }}
           />
         </Dialog>
       </header>
@@ -125,11 +171,17 @@ export function PlacesPage() {
               ? haversineMeters(fix.latitude, fix.longitude, gym.latitude, gym.longitude)
               : null;
             const inRange = distance != null && distance <= gym.radius_meters;
+            const state = pending[gym.id];
 
             return (
               <Card
                 key={gym.id}
-                className="animate-rise gap-4"
+                className={cn(
+                  'animate-rise gap-4 transition-opacity',
+                  // A card on its way out stops accepting taps, so a second
+                  // press cannot land on something that is already gone.
+                  state === 'removing' && 'pointer-events-none opacity-50',
+                )}
                 style={{
                   animationDelay: `${i * 0.05}s`,
                   background: `color-mix(in oklab, var(--${gym.accent}) 14%, var(--card))`,
@@ -160,8 +212,19 @@ export function PlacesPage() {
 
                 <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                   <Label className="cursor-pointer gap-2 text-xs">
-                    <Switch checked={gym.is_active} onCheckedChange={() => void toggleActive(gym)} />
-                    counts for check-ins
+                    <Switch
+                      checked={gym.is_active}
+                      disabled={state != null}
+                      onCheckedChange={() => void toggleActive(gym)}
+                    />
+                    {/* The caption doubles as the status line -- there is no
+                        room beside it on a phone, and this is the text you are
+                        already looking at when you tap the switch. */}
+                    {state === 'saving'
+                      ? <Saving />
+                      : state === 'removing'
+                        ? <Saving label="Removing…" />
+                        : 'counts for check-ins'}
                   </Label>
 
                   <div className="flex gap-1">
@@ -200,12 +263,12 @@ export function PlacesPage() {
 /* -------------------------------------------------------------------------- */
 
 function GymDialog({
-  gym, fix, geoLoading, onDone,
+  gym, fix, geoLoading, onSaved,
 }: {
   gym: Gym | null;
   fix: { latitude: number; longitude: number; accuracy: number } | null;
   geoLoading: boolean;
-  onDone: () => Promise<void>;
+  onSaved: (gym: Gym) => void;
 }) {
   const [name, setName] = React.useState(gym?.name ?? '');
   const [address, setAddress] = React.useState(gym?.address ?? '');
@@ -242,6 +305,10 @@ function GymDialog({
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
+    // The submit button is disabled while saving, but a disabled button does
+    // not stop Enter in a text field from submitting the form again.
+    if (busy) return;
+
     const latitude = Number(lat);
     const longitude = Number(lng);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
@@ -258,10 +325,11 @@ function GymDialog({
         radiusMeters: radius,
         accent,
       };
-      if (gym) await api.gyms.update(gym.id, payload);
-      else await api.gyms.create(payload);
+      const { gym: saved } = gym
+        ? await api.gyms.update(gym.id, payload)
+        : await api.gyms.create(payload);
       toast.success(gym ? 'Updated.' : `${payload.name} is on the map 📍`);
-      await onDone();
+      onSaved(saved);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not save it.');
     } finally {
@@ -393,7 +461,9 @@ function GymDialog({
         <DialogFooter>
           <Button type="submit" size="lg" disabled={busy} className="w-full sm:w-auto">
             {busy && <Loader2 className="animate-spin" />}
-            {gym ? 'Save changes' : 'Drop the pin'}
+            {busy
+              ? (gym ? 'Saving changes…' : 'Dropping the pin…')
+              : (gym ? 'Save changes' : 'Drop the pin')}
           </Button>
         </DialogFooter>
       </form>

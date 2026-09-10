@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { BellRing, Loader2, Share } from 'lucide-react';
 import { toast } from 'sonner';
+import { Saving } from '@/components/saving';
 import { useTheme, type Theme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,7 +27,8 @@ export function SettingsPage() {
   const [name, setName] = React.useState(profile?.display_name ?? '');
   const [emoji, setEmoji] = React.useState(profile?.avatar_emoji ?? '🌿');
   const [goal, setGoal] = React.useState(profile?.weekly_goal ?? 5);
-  const [busy, setBusy] = React.useState(false);
+  /* Which button started the save, so only that one spins. Both call `save`. */
+  const [busy, setBusy] = React.useState<'profile' | 'timezone' | null>(null);
 
   React.useEffect(() => {
     if (!profile) return;
@@ -44,7 +46,7 @@ export function SettingsPage() {
     !sameClock(profile.timezone, deviceTz);
 
   const save = async (patch?: { timezone?: string }) => {
-    setBusy(true);
+    setBusy(patch?.timezone ? 'timezone' : 'profile');
     try {
       const { profile: next } = await api.profile.update({
         displayName: name.trim() || undefined,
@@ -57,7 +59,7 @@ export function SettingsPage() {
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not save that.');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -106,8 +108,9 @@ export function SettingsPage() {
           />
         </div>
 
-        <Button onClick={() => void save()} disabled={busy} className="w-fit">
-          {busy && <Loader2 className="animate-spin" />} Save
+        <Button onClick={() => void save()} disabled={busy !== null} className="w-fit">
+          {busy === 'profile' && <Loader2 className="animate-spin" />}
+          {busy === 'profile' ? 'Saving…' : 'Save'}
         </Button>
       </Card>
 
@@ -147,8 +150,14 @@ export function SettingsPage() {
             <p className="text-sm text-pretty">
               Your device says <strong>{deviceTz}</strong>. Travelling?
             </p>
-            <Button size="sm" variant="outline" onClick={() => void save({ timezone: deviceTz })} disabled={busy}>
-              Use {deviceTz}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void save({ timezone: deviceTz })}
+              disabled={busy !== null}
+            >
+              {busy === 'timezone' && <Loader2 className="animate-spin" />}
+              {busy === 'timezone' ? 'Switching…' : `Use ${deviceTz}`}
             </Button>
           </div>
         )}
@@ -176,49 +185,81 @@ function hourLabel(h: number) {
 function ReminderCard() {
   const { profile, setProfile } = useAuth();
   const [push, setPush] = React.useState<PushState | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  /** Which control is in flight, so the spinner can sit next to that one. */
+  const [pending, setPending] = React.useState<'switch' | 'hour' | null>(null);
 
-  const refresh = React.useCallback(() => {
-    void readPushState().then(setPush).catch(() => setPush(null));
-  }, []);
+  /*
+   * Both controls below are bound to server state, and server state only moves
+   * when the round trip lands. Bound straight to it, the switch sits still for
+   * the several seconds a subscribe takes and the hour menu visibly snaps back
+   * to the old hour before jumping forward -- which reads as "it didn't work".
+   * These hold what the user just asked for until the truth catches up, and
+   * clear to reveal the real value whether it saved or failed.
+   */
+  const [wantedOn, setWantedOn] = React.useState<boolean | null>(null);
+  const [wantedHour, setWantedHour] = React.useState<number | null>(null);
 
-  React.useEffect(refresh, [refresh]);
+  // Returns the promise so `toggle` can wait for it -- see the note in its
+  // `finally`. Kept as a chain rather than an async body because the compiler
+  // reads an awaited setState in an effect as a cascading render.
+  const refresh = React.useCallback(
+    () => readPushState().then(setPush).catch(() => setPush(null)),
+    [],
+  );
+
+  React.useEffect(() => { void refresh(); }, [refresh]);
 
   const toggle = async (on: boolean) => {
-    setBusy(true);
+    setWantedOn(on);
+    setPending('switch');
+    // One toast that keeps being rewritten, so the stages replace each other
+    // instead of stacking up four deep.
+    const id = toast.loading(on ? 'Turning nudges on…' : 'Turning nudges off…');
     try {
       if (on) {
-        await enablePush();
+        await enablePush((step) => toast.loading(step, { id }));
         const { profile: next } = await api.profile.update({ reminderEnabled: true });
         setProfile(next);
-        toast.success('This device will be nudged 🔔');
+        toast.success('This device will be nudged 🔔', { id });
       } else {
-        await disablePush();
+        await disablePush((step) => toast.loading(step, { id }));
         const { profile: next } = await api.profile.update({ reminderEnabled: false });
         setProfile(next);
-        toast('Nudges off.');
+        toast.success('Nudges off.', { id });
       }
     } catch (err) {
-      toast.error(err instanceof ApiError || err instanceof Error ? err.message : 'Could not change that.');
+      toast.error(
+        err instanceof ApiError || err instanceof Error ? err.message : 'Could not change that.',
+        { id },
+      );
     } finally {
-      setBusy(false);
-      refresh();
+      // Read the device back *before* letting go of the optimistic value --
+      // `subscribed` comes from the browser, not the profile, so clearing first
+      // would flick the switch back for a frame.
+      await refresh();
+      setPending(null);
+      setWantedOn(null);
     }
   };
 
   const setHour = async (hour: number) => {
-    setBusy(true);
+    setWantedHour(hour);
+    setPending('hour');
     try {
       const { profile: next } = await api.profile.update({ reminderHour: hour });
       setProfile(next);
+      toast.success(`Nudge moved to ${hourLabel(hour)}.`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not save that.');
     } finally {
-      setBusy(false);
+      setPending(null);
+      setWantedHour(null);
     }
   };
 
-  const on = !!push?.subscribed && !!profile?.reminder_enabled;
+  const busy = pending !== null;
+  const on = wantedOn ?? (!!push?.subscribed && !!profile?.reminder_enabled);
+  const hour = wantedHour ?? profile?.reminder_hour ?? 20;
 
   return (
     <Card className="animate-rise" style={{ animationDelay: '0.1s' }}>
@@ -249,7 +290,12 @@ function ReminderCard() {
             <span className="flex items-center gap-2">
               <BellRing className="size-4" /> Nudge me on this device
             </span>
-            <Switch checked={on} disabled={busy} onCheckedChange={(v) => void toggle(v)} />
+            <span className="flex shrink-0 items-center gap-2">
+              {pending === 'switch' && (
+                <Saving label={on ? 'Turning on…' : 'Turning off…'} />
+              )}
+              <Switch checked={on} disabled={busy} onCheckedChange={(v) => void toggle(v)} />
+            </span>
           </Label>
 
           {push?.permission === 'denied' && (
@@ -261,15 +307,18 @@ function ReminderCard() {
 
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="reminder-hour" className="text-sm font-semibold">At</Label>
-            <select
-              id="reminder-hour"
-              value={profile?.reminder_hour ?? 20}
-              disabled={busy}
-              onChange={(e) => void setHour(Number(e.target.value))}
-              className="h-10 rounded-xl border border-border bg-card px-3 text-sm font-semibold"
-            >
-              {HOURS.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
-            </select>
+            <span className="flex shrink-0 items-center gap-2">
+              {pending === 'hour' && <Saving />}
+              <select
+                id="reminder-hour"
+                value={hour}
+                disabled={busy}
+                onChange={(e) => void setHour(Number(e.target.value))}
+                className="h-10 rounded-xl border border-border bg-card px-3 text-sm font-semibold disabled:opacity-60"
+              >
+                {HOURS.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+              </select>
+            </span>
           </div>
 
           <p className="text-xs text-pretty text-muted-foreground">
