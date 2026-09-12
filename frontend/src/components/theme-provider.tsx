@@ -10,7 +10,7 @@ type ThemeState = {
   setTheme: (theme: Theme) => void;
 };
 
-const STORAGE_KEY = 'gymtrack:theme';
+const STORAGE_KEY = 'radius:theme';
 const ThemeContext = React.createContext<ThemeState | null>(null);
 
 function systemPrefers(): 'light' | 'dark' {

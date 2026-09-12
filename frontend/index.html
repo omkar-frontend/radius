@@ -9,11 +9,11 @@
     <!-- iOS only grants Home Screen web apps a standalone window and push. -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="GymTrack" />
+    <meta name="apple-mobile-web-app-title" content="Radius" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <title>gymtrack — show up, let the days add up</title>
+    <title>radius</title>
     <meta name="description" content="A gentle attendance tracker. Walk into your gym and the day marks itself." />
     <meta name="theme-color" content="#fdf6ec" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#20202e" media="(prefers-color-scheme: dark)" />
@@ -21,7 +21,7 @@
       // Paint the right theme before React boots, so there's no white flash at dusk.
       (function () {
         try {
-          var saved = localStorage.getItem('gymtrack:theme') || 'system';
+          var saved = localStorage.getItem('radius:theme') || 'system';
           var dark = saved === 'dark' ||
             (saved === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', dark);

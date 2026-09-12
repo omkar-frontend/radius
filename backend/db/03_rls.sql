@@ -1,5 +1,5 @@
 -- ============================================================================
---  GymTrack — 03_rls.sql   (schema: gym)
+--  Radius — 03_rls.sql   (schema: gym)
 --  Privileges (GRANT) + Row Level Security (POLICY).
 --
 --  Two independent gates, both of which must pass:
@@ -39,6 +39,11 @@ grant select, insert, update, delete on gym.gyms to authenticated;
 grant select, delete      on gym.attendance to authenticated;
 grant update (note, mood) on gym.attendance to authenticated;
 
+-- pauses: fully owned. Unlike attendance there is nothing to forge here --
+-- a pause claims no location and earns no credit, it only stops the streak
+-- being judged -- so ordinary INSERT is fine.
+grant select, insert, update, delete on gym.pauses to authenticated;
+
 -- `anon` keeps USAGE on the schema (PostgREST needs it to answer at all) but
 -- has no privilege on any table. Every route in this app requires a session.
 
@@ -61,6 +66,7 @@ declare
   client_callable text[] := array[
     'check_in',
     'nearby_gyms',
+    'today_visits',
     'attendance_stats',
     'attendance_calendar',
     'user_local_date',
@@ -99,6 +105,7 @@ $do$;
 alter table gym.profiles   enable row level security;
 alter table gym.gyms       enable row level security;
 alter table gym.attendance enable row level security;
+alter table gym.pauses     enable row level security;
 
 -- ---------- profiles -------------------------------------------------------
 drop policy if exists "profiles: read own" on gym.profiles;
@@ -157,6 +164,30 @@ create policy "attendance: amend own"
 drop policy if exists "attendance: delete own" on gym.attendance;
 create policy "attendance: delete own"
   on gym.attendance for delete to authenticated
+  using ( (select auth.uid()) = user_id );
+
+
+-- ---------- pauses ---------------------------------------------------------
+-- Declared time off, fully owned by you: you may add, edit, and delete.
+drop policy if exists "pauses: read own" on gym.pauses;
+create policy "pauses: read own"
+  on gym.pauses for select to authenticated
+  using ( (select auth.uid()) = user_id );
+
+drop policy if exists "pauses: insert own" on gym.pauses;
+create policy "pauses: insert own"
+  on gym.pauses for insert to authenticated
+  with check ( (select auth.uid()) = user_id );
+
+drop policy if exists "pauses: update own" on gym.pauses;
+create policy "pauses: update own"
+  on gym.pauses for update to authenticated
+  using      ( (select auth.uid()) = user_id )
+  with check ( (select auth.uid()) = user_id );
+
+drop policy if exists "pauses: delete own" on gym.pauses;
+create policy "pauses: delete own"
+  on gym.pauses for delete to authenticated
   using ( (select auth.uid()) = user_id );
 
 -- ----------------------------------------------------------------------------

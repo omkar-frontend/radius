@@ -1,5 +1,5 @@
 /*
- * GymTrack's service worker.
+ * Radius's service worker.
  *
  * Two jobs: make the app installable (iOS only allows Home Screen web apps to
  * receive push at all), and keep the shell usable on a bad gym-basement
@@ -7,7 +7,7 @@
  * are cross-origin and must always hit the network, because stale attendance
  * is worse than no attendance.
  */
-const VERSION = 'gymtrack-v1';
+const VERSION = 'radius-v1';
 const SHELL = '/';
 
 self.addEventListener('install', () => {
@@ -74,7 +74,7 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(data.title ?? 'GymTrack', {
+    self.registration.showNotification(data.title ?? 'Radius', {
       body: data.body ?? 'No mark yet today.',
       icon: '/icon-192.png',
       // Not the app icon. Android discards a badge's colours and paints its
@@ -83,7 +83,7 @@ self.addEventListener('push', (event) => {
       // badge-96.png is the same mark drawn as a transparent-backed cut-out.
       badge: '/badge-96.png',
       // A tag means a second nudge replaces the first rather than stacking.
-      tag: data.tag ?? 'gymtrack',
+      tag: data.tag ?? 'radius',
       data: { url: data.url ?? '/' },
     }),
   );

@@ -1,4 +1,4 @@
-# 🌻 gymtrack
+# 🌻 radius
 
 Walk into your gym and the day marks itself. Your phone's location is checked
 against the places you've pinned; if you're inside the fence, today gets a
@@ -66,6 +66,15 @@ the Supabase SQL editor, **in order**:
 | `backend/db/02_functions.sql` | distance maths + the RPCs (`check_in`, `attendance_stats`, …) |
 | `backend/db/03_rls.sql`       | GRANTs and Row Level Security policies |
 
+Or paste `backend/db/00_all_in_one.sql` once — it is those three in order, and
+it is idempotent, so it doubles as the upgrade path.
+
+> **Already running an older copy?** `00_all_in_one.sql` migrates you in place,
+> including the one-mark-per-day → one-mark-per-**place**-per-day change. If you
+> would rather apply that one change on its own, run
+> `backend/db/06_multi_place_attendance.sql`, then re-run `02_functions.sql` and
+> `04_policies_and_grants.sql`. No rows are rewritten and nothing is deleted.
+
 ### ⚠️ Then expose the schema — nothing works until you do
 
 **Dashboard → Project Settings → API → Exposed schemas → add `gym`.**
@@ -76,7 +85,7 @@ comes back `PGRST106 — Invalid schema: gym`. Your project currently exposes
 `gym` needs to join them.
 
 > This is a **shared** Supabase project (jb lives in `jobs_board`). That's exactly
-> why all of gymtrack sits in its own schema — the blanket `REVOKE`s in
+> why all of radius sits in its own schema — the blanket `REVOKE`s in
 > `03_rls.sql` are scoped to `gym` and cannot touch your other apps' grants.
 
 ### Schema
@@ -105,14 +114,30 @@ comes back `PGRST106 — Invalid schema: gym`. Your project currently exposes
 | `accent` | `text` | one of six palette names |
 | `is_active` | `boolean` | inactive places stop counting without losing history |
 
-**`gym.attendance`** — the log. One row per person per day.
+**`gym.attendance`** — the log. One row per person **per place** per day.
+
+A day is a *set* of visits, not a single row: the gym at 7am and the badminton
+court at 9pm are two places, two real visits, two rows. What stays once-per-day
+is returning to the *same* place — walking back in at lunchtime does not mint a
+second row.
+
+Two numbers follow from that, and the code is careful to keep them apart:
+
+| | meaning |
+|---|---|
+| **visit** | one `(user, place, date)` row |
+| **day** | a date holding at least one visit |
+
+Streaks count **days**, so a two-place Tuesday is a better Tuesday — not two
+days of streak. `attendance_stats()` returns both (`total_days`,
+`total_visits`).
 
 | column | type | notes |
 |---|---|---|
 | `id` | `uuid` PK | |
 | `user_id` | `uuid` | → `auth.users(id)` |
 | `gym_id` | `uuid` | → `gym.gyms(id)` `on delete cascade` |
-| `attendance_date` | `date` | **`unique (user_id, attendance_date)`** — the one-per-day rule |
+| `attendance_date` | `date` | **`unique (user_id, gym_id, attendance_date)`** — one per place per day |
 | `checked_in_at` | `timestamptz` | |
 | `latitude` / `longitude` | `double precision` | where you actually were |
 | `accuracy_meters` | `double precision` | what the phone claimed |
@@ -152,20 +177,36 @@ trigger run as; forcing it would lock them out of the rows they exist to write.
 |---|---|---|
 | `gym.haversine_meters(lat1,lon1,lat2,lon2)` | — | great-circle metres, no PostGIS needed |
 | `gym.user_local_date()` | definer | your "today", in your own timezone |
-| `gym.nearby_gyms(lat,lon)` | invoker | your gyms + live distance + `in_range` |
+| `gym.nearby_gyms(lat,lon)` | invoker | your gyms + live distance + `in_range` + `marked_today` |
+| `gym.today_visits()` | invoker | the places today already holds, oldest first |
 | `gym.check_in(lat,lon,accuracy,gym_id,note,mood)` | **definer** | the only way an attendance row is written |
-| `gym.attendance_stats()` | invoker | streaks and totals (gaps-and-islands) |
-| `gym.attendance_calendar(year,month)` | invoker | the dots for one month |
+| `gym.attendance_stats()` | invoker | streaks in days, totals in days *and* visits |
+| `gym.attendance_calendar(year,month)` | invoker | the dots for one month, one row per **day** |
 
-`check_in` returns a jsonb verdict rather than raising, because "you're too far"
-is an ordinary answer, not a fault:
+`check_in` picks a place by ranking all of yours at once, and the ordering *is*
+the decision:
+
+| rank | situation | outcome |
+|---|---|---|
+| 0 | in range, not yet marked today | **marked** — badminton in the evening outranks the gym you already did, even if the gym is marginally closer |
+| 1 | in range, already marked today | `already_checked_in` |
+| 2 | out of range, not yet marked | `too_far` — and this is the one worth walking towards |
+| 3 | out of range, already marked | `too_far` with `marked_today: true` — everything is done |
+
+It returns a jsonb verdict rather than raising, because "you're too far" is an
+ordinary answer, not a fault:
 
 ```json
-{ "status": "checked_in",         "gym_name": "…", "distance_meters": 0.44, … }
-{ "status": "already_checked_in", "attendance_date": "2026-09-10", … }
-{ "status": "too_far",            "distance_meters": 100.08, "radius_meters": 2 }
+{ "status": "checked_in",         "gym_name": "…", "visits_today": 2, "places_remaining": 0, … }
+{ "status": "already_checked_in", "gym_name": "Gym", "visits_today": 1, … }
+{ "status": "too_far",            "distance_meters": 100.08, "radius_meters": 2, "marked_today": false }
 { "status": "no_gyms",            "message": "Add a gym location first." }
 ```
+
+`already_checked_in` means *this place* is done today — **not** the day. Being
+done at the gym says nothing about the badminton court, which is why the client
+sends `gymId`: the screen has already named a place, and a GPS reading that
+drifts between the render and the tap must not quietly mark a different one.
 
 ---
 
@@ -221,8 +262,9 @@ PATCH  /api/profile                 GET    /api/gyms/nearby?lat=&lng=
                                     POST   /api/gyms
 POST   /api/attendance/check-in     PATCH  /api/gyms/:id
 GET    /api/attendance?from=&to=&limit=     DELETE /api/gyms/:id
+GET    /api/attendance/today        (places already marked today)
 GET    /api/attendance/stats
-GET    /api/attendance/calendar?year=&month=
+GET    /api/attendance/calendar?year=&month=   (one entry per day)
 PATCH  /api/attendance/:id          (note and mood only)
 ```
 

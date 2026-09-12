@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { BellRing, Loader2, Share } from 'lucide-react';
 import { toast } from 'sonner';
+import { BreaksCard } from '@/components/breaks-card';
 import { Saving } from '@/components/saving';
 import { useTheme, type Theme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
@@ -106,6 +107,13 @@ export function SettingsPage() {
             value={goal} onChange={(e) => setGoal(Number(e.target.value))}
             className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[var(--primary)]"
           />
+          {/* This slider is the streak rule, not decoration — worth saying,
+              since the number it produces is what forgives your rest days. */}
+          <p className="text-xs text-pretty text-muted-foreground">
+            {goal === 7
+              ? 'Every day. Your streak breaks the first day you miss.'
+              : `Your streak survives any week you manage ${goal} ${goal === 1 ? 'day' : 'days'} — so ${7 - goal} rest ${7 - goal === 1 ? 'day' : 'days'} a week ${7 - goal === 1 ? 'costs' : 'cost'} you nothing, and you don't have to pick which in advance.`}
+          </p>
         </div>
 
         <Button onClick={() => void save()} disabled={busy !== null} className="w-fit">
@@ -113,6 +121,8 @@ export function SettingsPage() {
           {busy === 'profile' ? 'Saving…' : 'Save'}
         </Button>
       </Card>
+
+      <BreaksCard />
 
       <Card className="animate-rise" style={{ animationDelay: '0.05s' }}>
         <CardHeader>

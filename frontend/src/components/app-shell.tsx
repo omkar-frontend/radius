@@ -36,7 +36,7 @@ export function AppShell() {
           <NavLink to="/" className="flex shrink-0 items-center gap-2 pl-2 pr-1">
             <span className="animate-sway text-xl leading-none select-none">🌻</span>
             <span className="font-display hidden text-lg font-semibold tracking-tight sm:block">
-              gym<span className="text-primary">track</span>
+              ra<span className="text-primary">dius</span>
             </span>
           </NavLink>
 

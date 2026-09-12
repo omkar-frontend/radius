@@ -1,11 +1,25 @@
 -- ============================================================================
---  GymTrack — 02_functions.sql   (schema: gym)
+--  Radius — 02_functions.sql   (schema: gym)
 --
 --  Design note: attendance rows are ONLY ever written by gym.check_in(),
 --  which is SECURITY DEFINER. `authenticated` has no INSERT grant and no
 --  INSERT policy on the table (see 03_rls.sql), so a client cannot forge
 --  distance_meters or back-date a visit -- the distance is always recomputed
 --  here from the gym's stored centre.
+--
+--  Since the one-per-place-per-day change, a "day" is a set of visits rather
+--  than a single row. Two ideas now have to be kept apart everywhere below:
+--
+--    a VISIT  -- one (user, place, date) row. The gym at 7am is one, the
+--                badminton court at 9pm is another.
+--    a DAY    -- a date with at least one visit. Streaks are counted in days,
+--                so a two-place Tuesday is still one day of streak.
+--
+--  Two functions below are DROPped and recreated rather than replaced, because
+--  their return columns changed. A dropped function takes its GRANTs with it,
+--  so this file must always be followed by 03_rls.sql (or 04_policies_and_
+--  grants.sql) -- run alone it leaves nearby_gyms and attendance_calendar
+--  unreachable from the API with a 42501. Running 00_all_in_one.sql does both.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -64,9 +78,19 @@ $$;
 
 -- ----------------------------------------------------------------------------
 -- nearby_gyms : every active gym of the caller, with live distance.
--- SECURITY INVOKER, so the "gyms: read own" policy does the filtering.
+-- SECURITY INVOKER, so the "gyms: read own" policy does the filtering -- and
+-- the same policy on gym.attendance keeps marked_today to the caller's rows.
+--
+-- marked_today is what lets the UI show "gym ✓ · badminton still to go"
+-- without a second round trip.
+--
+-- DROP first, not CREATE OR REPLACE: the marked_today column changes the
+-- function's return type, and Postgres refuses to replace a set-returning
+-- function whose OUT columns moved (42P13).
 -- ----------------------------------------------------------------------------
-create or replace function gym.nearby_gyms(
+drop function if exists gym.nearby_gyms(double precision, double precision);
+
+create function gym.nearby_gyms(
   p_lat double precision,
   p_lon double precision
 )
@@ -79,7 +103,8 @@ returns table (
   radius_meters   integer,
   accent          text,
   distance_meters double precision,
-  in_range        boolean
+  in_range        boolean,
+  marked_today    boolean
 )
 language sql
 stable
@@ -88,21 +113,66 @@ set search_path = gym, pg_temp
 as $$
   select g.id, g.name, g.address, g.latitude, g.longitude, g.radius_meters, g.accent,
          round(gym.haversine_meters(p_lat, p_lon, g.latitude, g.longitude)::numeric, 2)::double precision,
-         gym.haversine_meters(p_lat, p_lon, g.latitude, g.longitude) <= g.radius_meters
+         gym.haversine_meters(p_lat, p_lon, g.latitude, g.longitude) <= g.radius_meters,
+         exists (
+           select 1 from gym.attendance a
+           where a.gym_id = g.id
+             and a.attendance_date = gym.user_local_date()
+         )
   from gym.gyms g
   where g.is_active
   order by gym.haversine_meters(p_lat, p_lon, g.latitude, g.longitude) asc;
 $$;
 
 -- ----------------------------------------------------------------------------
+-- today_visits : what the caller has already marked today, in order.
+--
+-- The Today screen needs this to decide which place the orb is aiming at: the
+-- nearest place you have NOT been to yet, rather than simply the nearest one.
+-- SECURITY INVOKER -- "attendance: read own" and "gyms: read own" do the work.
+-- ----------------------------------------------------------------------------
+create or replace function gym.today_visits()
+returns table (
+  id              uuid,
+  gym_id          uuid,
+  gym_name        text,
+  accent          text,
+  attendance_date date,
+  checked_in_at   timestamptz,
+  distance_meters double precision,
+  mood            text,
+  note            text
+)
+language sql
+stable
+security invoker
+set search_path = gym, pg_temp
+as $$
+  select a.id, a.gym_id, g.name, g.accent, a.attendance_date,
+         a.checked_in_at, a.distance_meters, a.mood, a.note
+  from gym.attendance a
+  join gym.gyms g on g.id = a.gym_id
+  where a.attendance_date = gym.user_local_date()
+  order by a.checked_in_at asc;
+$$;
+
+-- ----------------------------------------------------------------------------
 -- check_in : the heart of the app.
 --
---   * picks the caller's nearest active gym (or a named one via p_gym_id)
---   * recomputes the distance server-side
---   * writes at most one row per local calendar day
+--   * scores every active place of the caller by distance, and by whether it
+--     has already been marked today
+--   * picks the nearest IN-RANGE place that is still unmarked -- this is the
+--     whole multi-place change: standing at badminton in the evening no longer
+--     collides with this morning's gym row
+--   * recomputes the distance server-side and writes one row
 --
 -- Returns jsonb { status, ... } where status is one of
 --   'checked_in' | 'already_checked_in' | 'too_far' | 'no_gyms'
+--
+-- 'already_checked_in' now has a narrower meaning than it used to: not "you
+-- have marked today" but "the place you are standing in is already marked
+-- today". Being done at the gym says nothing about the badminton court.
+--
 -- Ordinary outcomes are values, not exceptions -- only genuine faults raise.
 -- ----------------------------------------------------------------------------
 create or replace function gym.check_in(
@@ -121,10 +191,10 @@ as $$
 declare
   v_user     uuid := auth.uid();
   v_today    date;
-  v_gym      record;
-  v_dist     double precision;
+  v_pick     record;
   v_row      gym.attendance%rowtype;
   v_existing record;
+  v_count    int;
 begin
   if v_user is null then
     raise exception 'not authenticated' using errcode = '28000';
@@ -137,51 +207,93 @@ begin
 
   v_today := gym.user_local_date();
 
-  -- Already marked present today? Say so calmly, don't error.
-  select a.attendance_date, a.checked_in_at, a.gym_id, a.distance_meters, g.name as gym_name
-    into v_existing
-  from gym.attendance a
-  join gym.gyms g on g.id = a.gym_id
-  where a.user_id = v_user and a.attendance_date = v_today;
-
-  if found then
-    return jsonb_build_object(
-      'status',          'already_checked_in',
-      'attendance_date', v_existing.attendance_date,
-      'checked_in_at',   v_existing.checked_in_at,
-      'gym_id',          v_existing.gym_id,
-      'gym_name',        v_existing.gym_name,
-      'distance_meters', v_existing.distance_meters
-    );
-  end if;
-
-  -- Nearest candidate gym owned by this user.
-  select g.id, g.name, g.radius_meters,
-         gym.haversine_meters(p_lat, p_lon, g.latitude, g.longitude) as dist
-    into v_gym
-  from gym.gyms g
-  where g.user_id = v_user
-    and g.is_active
-    and (p_gym_id is null or g.id = p_gym_id)
-  order by dist asc
+  -- One pass over the caller's places, ranked by what we would rather do.
+  -- The ORDER BY *is* the decision, so the branches below only have to read
+  -- the winner rather than re-query for each case:
+  --
+  --   0  in range, not yet marked   -> mark it. This is the multi-place case:
+  --                                    badminton at 9pm outranks the gym you
+  --                                    already did at 7am even if the gym is
+  --                                    marginally closer.
+  --   1  in range, already marked   -> 'already_checked_in'
+  --   2  out of range, not marked   -> 'too_far', and this is the one worth
+  --                                    walking towards
+  --   3  out of range, marked       -> 'too_far', only when everything is done
+  --
+  -- p_gym_id narrows the field to a single place when the client names one,
+  -- which the Today screen does so that what the orb promised is what lands.
+  select s.* into v_pick
+  from (
+    select g.id, g.name, g.accent, g.radius_meters,
+           gym.haversine_meters(p_lat, p_lon, g.latitude, g.longitude) as dist,
+           exists (
+             select 1 from gym.attendance a
+             where a.user_id = v_user
+               and a.gym_id = g.id
+               and a.attendance_date = v_today
+           ) as done
+    from gym.gyms g
+    where g.user_id = v_user
+      and g.is_active
+      and (p_gym_id is null or g.id = p_gym_id)
+  ) s
+  order by
+    case
+      when s.dist <= s.radius_meters and not s.done then 0
+      when s.dist <= s.radius_meters                then 1
+      when not s.done                               then 2
+      else                                               3
+    end,
+    s.dist asc
   limit 1;
 
   if not found then
     return jsonb_build_object(
       'status',  'no_gyms',
-      'message', 'Add a gym location first.'
+      'message', case when p_gym_id is null
+                      then 'Add a gym location first.'
+                      else 'That place is not on your map.' end
     );
   end if;
 
-  v_dist := v_gym.dist;
+  -- Standing inside a fence that already holds today's mark. A calm "done",
+  -- not a distance complaint -- and note this says nothing about the other
+  -- places, which the caller can still walk to later today.
+  if v_pick.dist <= v_pick.radius_meters and v_pick.done then
+    select a.id, a.checked_in_at, a.distance_meters
+      into v_existing
+    from gym.attendance a
+    where a.user_id = v_user and a.gym_id = v_pick.id and a.attendance_date = v_today;
 
-  if v_dist > v_gym.radius_meters then
+    select count(*)::int into v_count
+    from gym.attendance a
+    where a.user_id = v_user and a.attendance_date = v_today;
+
+    return jsonb_build_object(
+      'status',          'already_checked_in',
+      'id',              v_existing.id,
+      'attendance_date', v_today,
+      'checked_in_at',   v_existing.checked_in_at,
+      'gym_id',          v_pick.id,
+      'gym_name',        v_pick.name,
+      'accent',          v_pick.accent,
+      'distance_meters', v_existing.distance_meters,
+      'visits_today',    v_count
+    );
+  end if;
+
+  -- Out of range of everything worth marking.
+  if v_pick.dist > v_pick.radius_meters then
     return jsonb_build_object(
       'status',          'too_far',
-      'gym_id',          v_gym.id,
-      'gym_name',        v_gym.name,
-      'distance_meters', round(v_dist::numeric, 2),
-      'radius_meters',   v_gym.radius_meters
+      'gym_id',          v_pick.id,
+      'gym_name',        v_pick.name,
+      'accent',          v_pick.accent,
+      'distance_meters', round(v_pick.dist::numeric, 2),
+      'radius_meters',   v_pick.radius_meters,
+      -- true only when every place is already done, so the client can say
+      -- "all wrapped up" instead of "go closer".
+      'marked_today',    v_pick.done
     );
   end if;
 
@@ -190,32 +302,80 @@ begin
     accuracy_meters, distance_meters, note, mood
   )
   values (
-    v_user, v_gym.id, v_today, p_lat, p_lon,
-    p_accuracy, v_dist, nullif(btrim(p_note), ''), p_mood
+    v_user, v_pick.id, v_today, p_lat, p_lon,
+    p_accuracy, v_pick.dist, nullif(btrim(p_note), ''), p_mood
   )
-  on conflict (user_id, attendance_date) do nothing
+  -- Lost a race with a concurrent tap on the SAME place. A concurrent tap on a
+  -- different place is no longer a conflict at all and both rows land.
+  on conflict (user_id, gym_id, attendance_date) do nothing
   returning * into v_row;
 
-  if v_row.id is null then           -- lost a race with a concurrent check-in
-    return jsonb_build_object('status', 'already_checked_in', 'attendance_date', v_today);
+  if v_row.id is null then
+    return jsonb_build_object(
+      'status',          'already_checked_in',
+      'attendance_date', v_today,
+      'gym_id',          v_pick.id,
+      'gym_name',        v_pick.name,
+      'accent',          v_pick.accent
+    );
   end if;
+
+  select count(*)::int into v_count
+  from gym.attendance a
+  where a.user_id = v_user and a.attendance_date = v_today;
 
   return jsonb_build_object(
     'status',          'checked_in',
     'id',              v_row.id,
     'attendance_date', v_row.attendance_date,
     'checked_in_at',   v_row.checked_in_at,
-    'gym_id',          v_gym.id,
-    'gym_name',        v_gym.name,
-    'distance_meters', round(v_dist::numeric, 2),
-    'radius_meters',   v_gym.radius_meters
+    'gym_id',          v_pick.id,
+    'gym_name',        v_pick.name,
+    'accent',          v_pick.accent,
+    'distance_meters', round(v_pick.dist::numeric, 2),
+    'radius_meters',   v_pick.radius_meters,
+    -- 1 on the first place of the day, 2 on the second. The UI says
+    -- "2nd place today" with it instead of guessing.
+    'visits_today',    v_count,
+    -- Still unvisited and active, so the client can nudge onward.
+    'places_remaining', (
+      select count(*)::int
+      from gym.gyms g
+      where g.user_id = v_user and g.is_active and g.id <> v_pick.id
+        and not exists (
+          select 1 from gym.attendance a
+          where a.user_id = v_user and a.gym_id = g.id and a.attendance_date = v_today
+        )
+    )
   );
 end;
 $$;
 
 -- ----------------------------------------------------------------------------
 -- attendance_stats : streaks and totals for the dashboard.
--- Gaps-and-islands: consecutive dates share the value (date - row_number).
+--
+-- THE STREAK RULE
+--
+--   Counted in DAYS. Broken by WEEKS.
+--
+-- The number on screen is days you actually showed up, because "47 days" means
+-- something to a person and "9 weeks" does not. But whether the run survives is
+-- judged a week at a time against profiles.weekly_goal: hit the goal and the
+-- week passes, whatever shape it was. With a goal of 5 that buys two rest days
+-- a week, and you never have to say in advance which two -- Sunday off, or a
+-- double Wednesday and nothing Thursday, both pass.
+--
+-- Three rules keep it from being cruel:
+--
+--   * The CURRENT week is never judged. It is not finished, so it cannot have
+--     been failed -- the streak does not collapse at 9am on Monday.
+--   * A PAUSED week (gym.pauses) is skipped, not failed. The run bridges it.
+--   * A PARTLY paused week has its goal reduced to the days that were actually
+--     available, so a Wednesday-to-Friday holiday cannot fail an otherwise
+--     good week.
+--
+-- Gaps-and-islands, same trick as before, but over weeks instead of days:
+-- consecutive passing weeks share (week_index - row_number).
 -- ----------------------------------------------------------------------------
 create or replace function gym.attendance_stats()
 returns jsonb
@@ -224,72 +384,213 @@ stable
 security invoker
 set search_path = gym, pg_temp
 as $$
-  with today as (
-    select gym.user_local_date() as d
+  with me as (
+    select gym.user_local_date() as today,
+           -- No profile row should be impossible, but a missing one must not
+           -- make the dashboard blank. 5 is the schema default.
+           coalesce((select p.weekly_goal from gym.profiles p where p.id = auth.uid()), 5)::int as goal
   ),
-  days as (
+  visits as (
     -- RLS already restricts this to the caller's own rows.
     select a.attendance_date as d from gym.attendance a
   ),
-  islands as (
-    select d, d - (row_number() over (order by d))::int as grp from days
+  days as (
+    select d, count(*)::int as visit_count
+    from visits group by d
+  ),
+  -- Every declared day off, flattened. Overlapping pauses collapse here.
+  paused as (
+    select distinct g::date as d
+    from gym.pauses pz
+    cross join lateral generate_series(pz.starts_on, pz.ends_on, interval '1 day') g
+  ),
+  -- Monday-first, matching date_trunc('week', …) and the dot grid.
+  span as (
+    select date_trunc('week', least(
+             coalesce((select min(d) from days),   (select today from me)),
+             coalesce((select min(d) from paused), (select today from me))
+           ))::date as first_week,
+           date_trunc('week', (select today from me))::date as this_week
+  ),
+  weeks as (
+    select g::date as wk
+    from span, lateral generate_series(span.first_week, span.this_week, interval '7 days') g
+  ),
+  scored as (
+    select w.wk,
+           (select count(*)::int from days   dd where dd.d between w.wk and w.wk + 6) as day_count,
+           (select coalesce(sum(dd.visit_count), 0)::int from days dd
+              where dd.d between w.wk and w.wk + 6)                                  as visit_count,
+           (select count(*)::int from paused pp where pp.d between w.wk and w.wk + 6) as paused_days,
+           w.wk = (select this_week from span)                                        as is_current
+    from weeks w
+  ),
+  judged as (
+    select s.*,
+           -- Goal, reduced to the days the week actually offered. A fully
+           -- paused week needs 0 and therefore always passes.
+           least((select goal from me), 7 - s.paused_days) as required,
+           row_number() over (order by s.wk) as rn
+    from scored s
+  ),
+  passing as (
+    select *,
+           rn - row_number() over (order by wk) as grp
+    from judged
+    -- The current week rides along unjudged; every finished week must earn it.
+    where is_current or day_count >= required
   ),
   runs as (
-    select grp, count(*)::int as len, max(d) as ended
-    from islands group by grp
+    select grp,
+           sum(day_count)::int   as days,      -- what the streak SHOWS
+           sum(visit_count)::int as visits,    -- places, for the subtitle
+           -- A run with no days is just the current, unjudged week sitting
+           -- there empty -- report 0 weeks, not 1, or a brand-new account
+           -- reads as already being one week into a streak.
+           case when sum(day_count) = 0 then 0 else count(*)::int end as weeks,
+           max(wk)               as last_week
+    from passing group by grp
+  ),
+  current_run as (
+    select * from runs
+    where last_week = (select this_week from span)
+    limit 1
+  ),
+  best_run as (
+    -- Longest by days shown; a tie goes to the more recent run.
+    select * from runs order by days desc, last_week desc limit 1
   )
   select jsonb_build_object(
-    'total_days', (select count(*)::int from days),
+    'total_days',   (select count(*)::int from days),
+    'total_visits', (select count(*)::int from visits),
 
-    -- A streak stays "current" through today; yesterday still counts, because
-    -- you have not missed a day until today is over.
-    'current_streak', coalesce((
-      select r.len from runs r
-      where r.ended in ((select d from today), (select d from today) - 1)
-      order by r.ended desc
-      limit 1
-    ), 0),
+    'weekly_goal',           (select goal from me),
 
-    'longest_streak', coalesce((select max(len) from runs), 0),
+    'current_streak',        coalesce((select days   from current_run), 0),
+    'current_streak_visits', coalesce((select visits from current_run), 0),
+    'current_streak_weeks',  coalesce((select weeks  from current_run), 0),
+
+    'longest_streak',        coalesce((select days   from best_run), 0),
+    'longest_streak_visits', coalesce((select visits from best_run), 0),
+    'longest_streak_weeks',  coalesce((select weeks  from best_run), 0),
 
     'this_month', (select count(*)::int from days
-                   where date_trunc('month', d) = date_trunc('month', (select d from today))),
+                   where date_trunc('month', d) = date_trunc('month', (select today from me))),
 
-    'this_week', (select count(*)::int from days
-                  where d >  (select d from today) - extract(isodow from (select d from today))::int
-                    and d <= (select d from today)),
+    'this_month_visits', (select count(*)::int from visits
+                          where date_trunc('month', d) = date_trunc('month', (select today from me))),
+
+    'this_week', (select coalesce(day_count, 0) from judged where is_current),
+
+    -- What is left to keep this week alive, and whether it is already safe.
+    'this_week_required',  (select coalesce(required, 0) from judged where is_current),
+    'this_week_remaining', greatest(0, (select coalesce(required, 0) - coalesce(day_count, 0)
+                                        from judged where is_current)),
+
+    'paused_today', exists (select 1 from paused where d = (select today from me)),
 
     'last_visit', (select max(d) from days),
 
-    'checked_in_today', exists (select 1 from days where d = (select d from today))
+    'checked_in_today', exists (select 1 from days where d = (select today from me)),
+
+    'visits_today', (select count(*)::int from visits where d = (select today from me)),
+
+    'busiest_day_visits', coalesce((select max(visit_count) from days), 0)
   );
 $$;
 
 -- ----------------------------------------------------------------------------
 -- attendance_calendar : the days lit up in one month, for the dot grid.
+--
+-- Aggregated per DAY, not per visit. The grid draws one dot per date, and the
+-- caller also counts rows to say "12 of 30 days lit up" -- handing it one row
+-- per visit would quietly turn that into "14 of 30" on a two-place month.
+-- The individual visits ride along in `places` for the tooltip.
+--
+-- DROP first: the return columns changed shape (42P13 otherwise).
 -- ----------------------------------------------------------------------------
-create or replace function gym.attendance_calendar(
+drop function if exists gym.attendance_calendar(int, int);
+
+create function gym.attendance_calendar(
   p_year  int,
   p_month int
 )
 returns table (
   attendance_date date,
-  gym_id          uuid,
-  gym_name        text,
-  accent          text,
-  checked_in_at   timestamptz,
-  mood            text,
-  note            text
+  visit_count     int,
+  accents         text[],
+  places          jsonb
 )
 language sql
 stable
 security invoker
 set search_path = gym, pg_temp
 as $$
-  select a.attendance_date, a.gym_id, g.name, g.accent, a.checked_in_at, a.mood, a.note
+  select
+    a.attendance_date,
+    count(*)::int,
+    -- Distinct accents in visit order, so a two-place dot can be drawn as a
+    -- two-colour split rather than silently taking the last one's colour.
+    array_agg(distinct g.accent),
+    jsonb_agg(
+      jsonb_build_object(
+        'gym_id',        a.gym_id,
+        'gym_name',      g.name,
+        'accent',        g.accent,
+        'checked_in_at', a.checked_in_at,
+        'mood',          a.mood,
+        'note',          a.note
+      )
+      order by a.checked_in_at
+    )
   from gym.attendance a
   join gym.gyms g on g.id = a.gym_id
   where a.attendance_date >= make_date(p_year, p_month, 1)
     and a.attendance_date <  (make_date(p_year, p_month, 1) + interval '1 month')::date
+  group by a.attendance_date
   order by a.attendance_date;
 $$;
+
+-- ----------------------------------------------------------------------------
+-- Guard: no overloads of the client-callable RPCs.
+--
+-- PostgREST resolves an RPC by NAME, not by signature. The moment two functions
+-- in this schema share a name it cannot choose between them and refuses BOTH
+-- with PGRST203 -- which surfaces in the app as a flat 400 on an endpoint that
+-- was working a minute earlier. An overload of a client-callable function is
+-- therefore never merely unused; it breaks the original.
+--
+-- So anything sharing a name with one of the five RPCs below, and not being the
+-- exact signature this file defines, is dropped. Compared by OID rather than by
+-- rendered argument text, so the match cannot drift on formatting.
+--
+-- Each drop raises a NOTICE naming what went, because deleting a function
+-- someone wrote should never be silent -- read the Results pane after running.
+-- Nothing here touches a table, a row, or any function outside those five names.
+-- ----------------------------------------------------------------------------
+do $do$
+declare
+  fn record;
+begin
+  for fn in
+    select p.oid::regprocedure           as sig,
+           p.oid::regprocedure::text     as label   -- resolve BEFORE dropping
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'gym'
+      and p.prokind = 'f'
+      and p.proname in ('check_in', 'nearby_gyms', 'today_visits',
+                        'attendance_stats', 'attendance_calendar')
+      and p.oid not in (
+        coalesce(to_regprocedure('gym.check_in(double precision,double precision,double precision,uuid,text,text)'), 0),
+        coalesce(to_regprocedure('gym.nearby_gyms(double precision,double precision)'), 0),
+        coalesce(to_regprocedure('gym.today_visits()'), 0),
+        coalesce(to_regprocedure('gym.attendance_stats()'), 0),
+        coalesce(to_regprocedure('gym.attendance_calendar(integer,integer)'), 0)
+      )
+  loop
+    execute format('drop function %s', fn.sig);
+    raise notice 'dropped stray overload % -- PostgREST cannot resolve overloaded RPCs', fn.label;
+  end loop;
+end
+$do$;

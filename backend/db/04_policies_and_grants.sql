@@ -1,5 +1,5 @@
 -- ============================================================================
---  GymTrack — 04_policies_and_grants.sql
+--  Radius — 04_policies_and_grants.sql
 --
 --  Paste this whole file into the Supabase SQL Editor and press Run.
 --
@@ -26,7 +26,8 @@ begin
   end if;
   if to_regclass('gym.profiles')   is null
   or to_regclass('gym.gyms')       is null
-  or to_regclass('gym.attendance') is null then
+  or to_regclass('gym.attendance') is null
+  or to_regclass('gym.pauses')     is null then
     raise exception 'The gym tables are missing. Run 01_schema.sql first.';
   end if;
 end $$;
@@ -65,6 +66,10 @@ grant select, delete on gym.attendance to authenticated;
 -- added later without the distance or the date being rewritten.
 grant update (note, mood) on gym.attendance to authenticated;
 
+-- Declared time off. Nothing to forge -- a pause earns no credit, it only
+-- stops the streak being judged -- so ordinary INSERT is fine here.
+grant select, insert, update, delete on gym.pauses to authenticated;
+
 -- `anon` deliberately keeps schema USAGE and nothing else: PostgREST needs
 -- USAGE to answer at all, but every route in this app requires a session.
 
@@ -86,6 +91,7 @@ declare
   client_callable text[] := array[
     'check_in',
     'nearby_gyms',
+    'today_visits',
     'attendance_stats',
     'attendance_calendar',
     'user_local_date',
@@ -128,6 +134,7 @@ end $$;
 alter table gym.profiles   enable row level security;
 alter table gym.gyms       enable row level security;
 alter table gym.attendance enable row level security;
+alter table gym.pauses     enable row level security;
 
 -- ---------- gym.profiles ---------------------------------------------------
 drop policy if exists "profiles: read own" on gym.profiles;
@@ -188,6 +195,30 @@ create policy "attendance: amend own"
 drop policy if exists "attendance: delete own" on gym.attendance;
 create policy "attendance: delete own"
   on gym.attendance for delete to authenticated
+  using ( (select auth.uid()) = user_id );
+
+
+-- ---------- pauses ---------------------------------------------------------
+-- Declared time off, fully owned by you: you may add, edit, and delete.
+drop policy if exists "pauses: read own" on gym.pauses;
+create policy "pauses: read own"
+  on gym.pauses for select to authenticated
+  using ( (select auth.uid()) = user_id );
+
+drop policy if exists "pauses: insert own" on gym.pauses;
+create policy "pauses: insert own"
+  on gym.pauses for insert to authenticated
+  with check ( (select auth.uid()) = user_id );
+
+drop policy if exists "pauses: update own" on gym.pauses;
+create policy "pauses: update own"
+  on gym.pauses for update to authenticated
+  using      ( (select auth.uid()) = user_id )
+  with check ( (select auth.uid()) = user_id );
+
+drop policy if exists "pauses: delete own" on gym.pauses;
+create policy "pauses: delete own"
+  on gym.pauses for delete to authenticated
   using ( (select auth.uid()) = user_id );
 
 -- ----------------------------------------------------------------------------

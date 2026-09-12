@@ -1,6 +1,6 @@
 {
-  "name": "GymTrack — show up, let the days add up",
-  "short_name": "GymTrack",
+  "name": "Radius - show up, let the days add up",
+  "short_name": "Radius",
   "description": "A gentle attendance tracker. Walk into your gym and mark the day.",
   "start_url": "/",
   "scope": "/",

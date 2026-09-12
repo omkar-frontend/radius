@@ -31,6 +31,42 @@ export type Gym = {
 export type NearbyGym = Pick<Gym, 'id' | 'name' | 'address' | 'latitude' | 'longitude' | 'radius_meters' | 'accent'> & {
   distance_meters: number;
   in_range: boolean;
+  /** Whether this particular place already holds today's mark. */
+  marked_today: boolean;
+};
+
+/**
+ * One place already marked today.
+ *
+ * A day holds one of these per place, so two of them is a gym morning and a
+ * badminton evening rather than a duplicate.
+ */
+export type TodayVisit = {
+  id: string;
+  gym_id: string;
+  gym_name: string;
+  accent: Accent;
+  attendance_date: string;
+  checked_in_at: string;
+  distance_meters: number;
+  mood: Mood | null;
+  note: string | null;
+};
+
+/** One DAY of the month grid, with the visits it contains. */
+export type CalendarDay = {
+  attendance_date: string;
+  visit_count: number;
+  /** Distinct accents of that day's places — two of them means a split dot. */
+  accents: Accent[];
+  places: {
+    gym_id: string;
+    gym_name: string;
+    accent: Accent;
+    checked_in_at: string;
+    mood: Mood | null;
+    note: string | null;
+  }[];
 };
 
 export type AttendanceRow = {
@@ -44,18 +80,98 @@ export type AttendanceRow = {
   gyms: { id: string; name: string; accent: Accent } | null;
 };
 
+/**
+ * Days and visits are different numbers now, and the names say which is which:
+ * a day you did the gym and badminton is 1 day and 2 visits. Streaks count
+ * days — a busier Tuesday is a better Tuesday, not two days of streak.
+ */
+export type PauseReason = 'holiday' | 'injured' | 'ill' | 'other';
+
+/**
+ * A declared stretch of time off. Both ends inclusive.
+ *
+ * Weeks a pause covers are skipped by the streak rather than failed, and the
+ * evening reminder stays quiet through them.
+ */
+export type Pause = {
+  id: string;
+  starts_on: string;
+  ends_on: string;
+  reason: PauseReason;
+  note: string | null;
+  created_at: string;
+};
+
 export type Stats = {
+  /** Distinct dates with at least one visit. */
   total_days: number;
+  /** Individual place-visits. >= total_days. */
+  total_visits: number;
+  /** Your goal, echoed back so the UI never has to guess. */
+  weekly_goal: number;
+
+  /**
+   * Days shown up inside the current run. The run is measured in days but
+   * judged in weeks: a week that meets `weekly_goal` passes, whatever shape
+   * it was, so rest days cost nothing.
+   */
   current_streak: number;
+  /** Visits inside the current streak — >= current_streak. */
+  current_streak_visits: number;
+  /** Weeks the current run spans. 0 when the run is still empty. */
+  current_streak_weeks: number;
+
   longest_streak: number;
+  /** Visits inside the best-ever streak (that run's own, not today's). */
+  longest_streak_visits: number;
+  longest_streak_weeks: number;
+
+  /** Days needed this week to keep the run alive (reduced while paused). */
+  this_week_required: number;
+  /** How many of those are still outstanding. 0 once the week is safe. */
+  this_week_remaining: number;
+  /** Today falls inside a declared break. */
+  paused_today: boolean;
+  /** Days this month. */
   this_month: number;
+  /** Visits this month. */
+  this_month_visits: number;
+  /** Days this week. */
   this_week: number;
   last_visit: string | null;
   checked_in_today: boolean;
+  /** How many places today already holds. */
+  visits_today: number;
+  /** Most places ever done in one day. */
+  busiest_day_visits: number;
 };
 
+/**
+ * `already_checked_in` means *this place* is done today, not the day — the
+ * other places you have pinned are still open until you visit them.
+ */
 export type CheckInResult =
-  | { status: 'checked_in'; id: string; attendance_date: string; checked_in_at: string; gym_id: string; gym_name: string; distance_meters: number; radius_meters: number }
-  | { status: 'already_checked_in'; attendance_date: string; checked_in_at?: string; gym_name?: string; distance_meters?: number }
-  | { status: 'too_far'; gym_id: string; gym_name: string; distance_meters: number; radius_meters: number }
+  | {
+      status: 'checked_in';
+      id: string; attendance_date: string; checked_in_at: string;
+      gym_id: string; gym_name: string; accent: Accent;
+      distance_meters: number; radius_meters: number;
+      /** 1 for the first place of the day, 2 for the second. */
+      visits_today: number;
+      /** Active places still unmarked today, after this one. */
+      places_remaining: number;
+    }
+  | {
+      status: 'already_checked_in';
+      attendance_date: string; id?: string; checked_in_at?: string;
+      gym_id?: string; gym_name?: string; accent?: Accent;
+      distance_meters?: number; visits_today?: number;
+    }
+  | {
+      status: 'too_far';
+      gym_id: string; gym_name: string; accent: Accent;
+      distance_meters: number; radius_meters: number;
+      /** True only when every place is already done — "all wrapped up". */
+      marked_today: boolean;
+    }
   | { status: 'no_gyms'; message: string };

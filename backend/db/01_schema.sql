@@ -1,5 +1,5 @@
 -- ============================================================================
---  GymTrack — 01_schema.sql
+--  Radius — 01_schema.sql
 --  Everything lives in the `gym` schema. `auth` stays Supabase's.
 --  Run order: 01_schema.sql → 02_functions.sql → 03_rls.sql
 --
@@ -66,7 +66,16 @@ create index if not exists gyms_user_id_idx     on gym.gyms (user_id);
 create index if not exists gyms_user_active_idx on gym.gyms (user_id) where is_active;
 
 -- ----------------------------------------------------------------------------
--- gym.attendance : one row per user per calendar day
+-- gym.attendance : one row per user per PLACE per calendar day
+--
+-- Deliberately not one row per day. A day can hold the gym at 7am and the
+-- badminton court at 9pm -- two different places, two real visits, two rows.
+-- What stays once-per-day is a visit to the *same* place: walking back out and
+-- in again at lunchtime must not mint a second row.
+--
+-- "Did I show up today?" is therefore a question about the set of rows for a
+-- date, not about a single row -- see gym.attendance_stats(), which counts
+-- streaks over DISTINCT dates so a two-place day is still one day of streak.
 -- ----------------------------------------------------------------------------
 create table if not exists gym.attendance (
   id               uuid primary key default gen_random_uuid(),
@@ -81,17 +90,89 @@ create table if not exists gym.attendance (
   note             text        check (char_length(note) <= 280),
   mood             text        check (mood in ('great','good','okay','tired')),
   created_at       timestamptz not null default now(),
-  -- The rule: one attendance mark per person per day.
-  constraint attendance_one_per_day unique (user_id, attendance_date)
+  -- The rule: one attendance mark per person per place per day.
+  constraint attendance_one_per_place_per_day unique (user_id, gym_id, attendance_date)
 );
 
-comment on table  gym.attendance is 'One check-in per user per calendar day (their local time).';
+comment on table  gym.attendance is 'One check-in per user per place per calendar day (their local time).';
 comment on column gym.attendance.distance_meters is
   'Server-computed distance from the gym centre at the moment of check-in.';
 
 create index if not exists attendance_user_date_idx
   on gym.attendance (user_id, attendance_date desc);
 create index if not exists attendance_gym_idx on gym.attendance (gym_id);
+
+-- ----------------------------------------------------------------------------
+-- Migration: one-per-day  ->  one-per-place-per-day
+--
+-- `create table if not exists` above does nothing to a table that already
+-- exists, so an installed database would keep the old, stricter constraint and
+-- silently refuse the second place of the day. This block is the only thing
+-- that moves it, and it is why re-running 00_all_in_one.sql is a real upgrade
+-- and not just a no-op.
+--
+-- No data can be lost: the old constraint was strictly tighter, so every row
+-- already in the table satisfies the new one.
+-- ----------------------------------------------------------------------------
+do $$
+begin
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'gym.attendance'::regclass
+      and conname  = 'attendance_one_per_day'
+  ) then
+    alter table gym.attendance drop constraint attendance_one_per_day;
+    raise notice 'dropped attendance_one_per_day (one mark per day)';
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'gym.attendance'::regclass
+      and conname  = 'attendance_one_per_place_per_day'
+  ) then
+    alter table gym.attendance
+      add constraint attendance_one_per_place_per_day
+      unique (user_id, gym_id, attendance_date);
+    raise notice 'added attendance_one_per_place_per_day';
+  end if;
+end $$;
+
+-- ----------------------------------------------------------------------------
+-- gym.pauses : days you told the app you would be away
+--
+-- Holiday, injury, illness. Nothing in the data can tell these apart from
+-- giving up -- two weeks in Goa and two weeks with a fever look exactly like
+-- two weeks of nothing -- so they have to be declared rather than inferred.
+--
+-- A paused week is SKIPPED by the streak, not failed: the run bridges it and
+-- carries on at the number it had. Pauses also silence the evening reminder,
+-- because being nudged about the gym while you have flu is obnoxious.
+--
+-- Ranges are inclusive at both ends, which is how a person reads "away 14-22
+-- Sep". Overlaps are allowed and simply merge -- the streak maths only ever
+-- asks "is this date paused?", so declaring the same week twice is harmless
+-- and needs no exclusion constraint (and no btree_gist extension).
+-- ----------------------------------------------------------------------------
+create table if not exists gym.pauses (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid        not null references auth.users (id) on delete cascade,
+  starts_on  date        not null,
+  ends_on    date        not null,
+  reason     text        not null default 'other'
+                         check (reason in ('holiday','injured','ill','other')),
+  note       text        check (char_length(note) <= 120),
+  created_at timestamptz not null default now(),
+  constraint pauses_ordered check (ends_on >= starts_on),
+  -- A pause is a plan, not a life sentence. The cap stops a single row from
+  -- freezing a streak indefinitely by accident.
+  constraint pauses_sane_length check (ends_on - starts_on <= 180)
+);
+
+comment on table gym.pauses is
+  'Declared time off. Weeks it covers are skipped by the streak, not failed.';
+
+create index if not exists pauses_user_range_idx
+  on gym.pauses (user_id, starts_on, ends_on);
 
 -- ----------------------------------------------------------------------------
 -- updated_at maintenance

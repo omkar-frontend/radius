@@ -1,5 +1,6 @@
 import type {
-  AttendanceRow, CheckInResult, Gym, Mood, NearbyGym, Profile, Stats, User,
+  AttendanceRow, CalendarDay, CheckInResult, Gym, Mood, NearbyGym, Pause,
+  PauseReason, Profile, Stats, TodayVisit, User,
 } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 
@@ -127,18 +128,30 @@ export const api = {
     remove: (id: string) => request<{ ok: true }>(`/gyms/${id}`, { method: 'DELETE' }),
   },
 
+  /** Declared time off — the streak skips these weeks instead of failing them. */
+  pauses: {
+    list: () => request<{ pauses: Pause[] }>('/pauses'),
+    create: (body: { startsOn: string; endsOn: string; reason?: PauseReason; note?: string | null }) =>
+      request<{ pause: Pause }>('/pauses', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id: string, body: Partial<{ startsOn: string; endsOn: string; reason: PauseReason; note: string | null }>) =>
+      request<{ pause: Pause }>(`/pauses/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    remove: (id: string) => request<{ ok: true }>(`/pauses/${id}`, { method: 'DELETE' }),
+  },
+
   attendance: {
     checkIn: (body: {
       latitude: number; longitude: number; accuracy?: number;
       gymId?: string; note?: string; mood?: Mood;
     }) => request<CheckInResult>('/attendance/check-in', { method: 'POST', body: JSON.stringify(body) }),
+    /** One row per VISIT — a two-place day spends two of `limit`. */
     list: (params: { from?: string; to?: string; limit?: number } = {}) =>
       request<{ attendance: AttendanceRow[] }>('/attendance' + qs(params)),
+    /** The places already marked today, oldest first. */
+    today: () => request<{ visits: TodayVisit[] }>('/attendance/today'),
     stats: () => request<{ stats: Stats }>('/attendance/stats'),
+    /** One entry per DAY, its visits nested under `places`. */
     calendar: (year: number, month: number) =>
-      request<{ days: { attendance_date: string; gym_name: string; accent: string; checked_in_at: string; mood: Mood | null; note: string | null }[] }>(
-        '/attendance/calendar' + qs({ year, month }),
-      ),
+      request<{ days: CalendarDay[] }>('/attendance/calendar' + qs({ year, month })),
     amend: (id: string, body: { note?: string | null; mood?: Mood | null }) =>
       request<{ attendance: { id: string } }>(`/attendance/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   },

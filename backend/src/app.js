@@ -9,6 +9,7 @@ import profileRoutes from './routes/profile.routes.js';
 import gymRoutes from './routes/gyms.routes.js';
 import attendanceRoutes from './routes/attendance.routes.js';
 import pushRoutes from './routes/push.routes.js';
+import pauseRoutes from './routes/pauses.routes.js';
 
 export function createApp() {
   const app = express();
@@ -24,12 +25,13 @@ export function createApp() {
   app.use(morgan(isProd ? 'combined' : 'dev'));
 
   app.get('/api/health', (_req, res) =>
-    res.json({ ok: true, service: 'gymtrack', schema: env.dbSchema, time: new Date().toISOString() }),
+    res.json({ ok: true, service: 'radius', schema: env.dbSchema, time: new Date().toISOString() }),
   );
 
   app.use('/api/profile', profileRoutes);
   app.use('/api/gyms', gymRoutes);
   app.use('/api/attendance', attendanceRoutes);
+  app.use('/api/pauses', pauseRoutes);
   app.use('/api/push', pushRoutes);
 
   app.use(notFound);

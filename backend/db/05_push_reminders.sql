@@ -1,5 +1,5 @@
 -- ============================================================================
---  GymTrack — 05_push_reminders.sql
+--  Radius — 05_push_reminders.sql
 --
 --  Evening nudges: "no mark yet today". Run this once, after 01-04, in the
 --  Supabase SQL Editor. It is idempotent -- re-running changes nothing.
@@ -128,6 +128,15 @@ as $$
       select 1 from gym.attendance a
       where a.user_id = p.id
         and a.attendance_date = t.local_now::date
+    )
+
+    -- ...and not while they have told us they are away. Being nudged about
+    -- the gym on holiday, or with flu, is exactly the kind of nagging this
+    -- app is trying not to do.
+    and not exists (
+      select 1 from gym.pauses pz
+      where pz.user_id = p.id
+        and t.local_now::date between pz.starts_on and pz.ends_on
     );
 $$;
 

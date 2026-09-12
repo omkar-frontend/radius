@@ -11,6 +11,14 @@ type Props = {
   /** How sure the phone is of that distance, in metres. */
   accuracy?: number | null;
   gymName?: string | null;
+  /**
+   * Pinned places still unmarked today.
+   *
+   * A day can hold one mark per place, so "done" is not the end of the day
+   * unless this is 0 — with badminton still open the orb says so rather than
+   * waving you off until tomorrow.
+   */
+  pending?: number;
   onCheckIn: () => void;
 };
 
@@ -30,7 +38,9 @@ function warmth(distance?: number | null, radius?: number | null) {
   return Math.max(0, 1 - decades);
 }
 
-export function CheckInOrb({ state, distance, radius, accuracy, gymName, onCheckIn }: Props) {
+export function CheckInOrb({
+  state, distance, radius, accuracy, gymName, pending = 0, onCheckIn,
+}: Props) {
   const heat = warmth(distance, radius);
   const inRange = state === 'ready' || state === 'done';
   const clickable = state === 'ready';
@@ -48,9 +58,18 @@ export function CheckInOrb({ state, distance, radius, accuracy, gymName, onCheck
         accuracy != null ? `± ${formatDistance(accuracy)}` : null,
       ].filter(Boolean).join(' · '),
     },
-    ready: { title: "You're here!", sub: 'Tap to mark today' },
+    ready: {
+      title: "You're here!",
+      sub: gymName ? `Tap to mark ${gymName}` : 'Tap to mark today',
+    },
     busy: { title: 'One second…', sub: 'Marking you present' },
-    done: { title: 'Marked!', sub: gymName ? `at ${gymName}` : 'See you tomorrow' },
+    done: {
+      title: 'Marked!',
+      // Being done here is not being done for the day.
+      sub: pending > 0
+        ? `${gymName ? `${gymName} done · ` : ''}${pending} more place${pending > 1 ? 's' : ''} open today`
+        : gymName ? `at ${gymName}` : 'See you tomorrow',
+    },
   };
 
   return (

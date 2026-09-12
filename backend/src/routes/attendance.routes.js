@@ -22,6 +22,14 @@ const checkInBody = z.object({
  * The browser's coordinates are only ever a *claim*. The database function
  * recomputes the distance against the stored gym centre and decides — this
  * route just relays the verdict.
+ *
+ * A day can hold one mark per place, so `gymId` is worth sending: without it
+ * the function picks the nearest place you have not marked yet, and the client
+ * may have shown you a different one while the GPS was still settling. With it,
+ * what the screen promised is what gets written.
+ *
+ * `already_checked_in` means *this place* is done today — not the day. It is
+ * still a 200: asking again is not an error, and other places stay open.
  */
 router.post('/check-in', validate(checkInBody), asyncRoute(async (req, res) => {
   const { latitude, longitude, accuracy, gymId, note, mood } = req.body;
@@ -50,17 +58,23 @@ router.post('/check-in', validate(checkInBody), asyncRoute(async (req, res) => {
 const listQuery = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  limit: z.coerce.number().int().min(1).max(365).default(60),
+  // Visits, not days — a two-place day spends two of these. The ceiling is
+  // raised accordingly so "roughly the last six months" still fits.
+  limit: z.coerce.number().int().min(1).max(1000).default(120),
 });
 
 /** GET /api/attendance?from=&to=&limit= */
 router.get('/', validate(listQuery, 'query'), asyncRoute(async (req, res) => {
   const { from, to, limit } = req.validatedQuery;
 
+  // A day can now carry several rows, so checked_in_at is the tie-break —
+  // without it the order within a day is whatever the planner felt like, and
+  // the journal would reshuffle morning and evening between reloads.
   let query = req.db
     .from('attendance')
     .select('id, attendance_date, checked_in_at, distance_meters, accuracy_meters, note, mood, gyms(id, name, accent)')
     .order('attendance_date', { ascending: false })
+    .order('checked_in_at', { ascending: false })
     .limit(limit);
 
   if (from) query = query.gte('attendance_date', from);
@@ -72,7 +86,21 @@ router.get('/', validate(listQuery, 'query'), asyncRoute(async (req, res) => {
   res.json({ attendance: data });
 }));
 
-/** GET /api/attendance/stats — streaks and totals. */
+/**
+ * GET /api/attendance/today — the places already marked today, oldest first.
+ *
+ * The Today screen needs this to aim the orb at the nearest place you have
+ * NOT been to yet. "Today" is the caller's own local date, resolved in the
+ * database from their profile timezone rather than trusted from the browser.
+ */
+router.get('/today', asyncRoute(async (req, res) => {
+  const { data, error } = await req.db.rpc('today_visits');
+  const failure = fromSupabase(error);
+  if (failure) throw failure;
+  res.json({ visits: data ?? [] });
+}));
+
+/** GET /api/attendance/stats — streaks (in days) and totals (in days + visits). */
 router.get('/stats', asyncRoute(async (req, res) => {
   const { data, error } = await req.db.rpc('attendance_stats');
   const failure = fromSupabase(error);
@@ -85,7 +113,13 @@ const calendarQuery = z.object({
   month: z.coerce.number().int().min(1).max(12),
 });
 
-/** GET /api/attendance/calendar?year=&month= */
+/**
+ * GET /api/attendance/calendar?year=&month=
+ *
+ * One entry per DAY, with its visits nested under `places`. Aggregating in SQL
+ * rather than here is what keeps "12 of 30 days lit up" honest on a month that
+ * contains two-place days.
+ */
 router.get('/calendar', validate(calendarQuery, 'query'), asyncRoute(async (req, res) => {
   const { year, month } = req.validatedQuery;
   const { data, error } = await req.db.rpc('attendance_calendar', { p_year: year, p_month: month });
