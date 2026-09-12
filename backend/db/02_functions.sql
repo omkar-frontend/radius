@@ -552,6 +552,228 @@ as $$
 $$;
 
 -- ----------------------------------------------------------------------------
+-- place_stats : how much each pinned place has actually been used.
+--
+-- One row per PLACE, not per visit -- the whole point is the comparison, so
+-- "42 at the gym, 3 at the hotel" has to come back as two rows a list can draw
+-- side by side.
+--
+-- Three deliberate choices:
+--
+--   * LEFT JOIN, so a place you pinned and never went to still appears, at
+--     zero. A place missing from this list would read as a bug, not a nudge.
+--   * Inactive places are included. Resting a place stops it counting for new
+--     check-ins; it does not unhappen the ones already logged.
+--   * `visits` is a plain count because one visit per place per day is a
+--     constraint (attendance_one_per_place_per_day) -- visits and days are the
+--     same number here, so reporting both would just invite the reader to
+--     wonder why they never differ.
+--
+-- `typical_hour` is read in the profile's own timezone, which is what makes it
+-- worth having: it is the line between a 7am gym and a 9pm badminton court.
+-- ----------------------------------------------------------------------------
+create or replace function gym.place_stats()
+returns table (
+  gym_id       uuid,
+  name         text,
+  accent       text,
+  is_active    boolean,
+  visits       int,
+  this_month   int,
+  this_year    int,
+  first_visit  date,
+  last_visit   date,
+  days_since   int,
+  typical_hour int
+)
+language sql
+stable
+security invoker
+set search_path = gym, pg_temp
+as $$
+  with me as (
+    select gym.user_local_date() as today,
+           -- Same fallback as everywhere else: a missing profile must not blank
+           -- the page, it just means the clock reads in UTC.
+           coalesce((select p.timezone from gym.profiles p where p.id = auth.uid()), 'UTC') as tz
+  )
+  select
+    g.id,
+    g.name,
+    g.accent,
+    g.is_active,
+    count(a.id)::int,
+    count(a.id) filter (
+      where date_trunc('month', a.attendance_date) = date_trunc('month', me.today)
+    )::int,
+    count(a.id) filter (
+      where date_trunc('year', a.attendance_date) = date_trunc('year', me.today)
+    )::int,
+    min(a.attendance_date),
+    max(a.attendance_date),
+    (me.today - max(a.attendance_date))::int,
+    -- mode() ignores nulls and returns null for an empty group, so a place with
+    -- no visits comes back with no hour rather than a misleading midnight.
+    (mode() within group (
+      order by extract(hour from a.checked_in_at at time zone me.tz)
+    ))::int
+  from gym.gyms g
+  cross join me
+  -- RLS scopes both sides to the caller; the join cannot reach anyone else's
+  -- rows even though it names no user_id.
+  left join gym.attendance a on a.gym_id = g.id
+  group by g.id, g.name, g.accent, g.is_active, me.today, me.tz
+  order by count(a.id) desc, g.name;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- attendance_year : one row per lit-up day across a whole year.
+--
+-- Same idea as attendance_calendar, deliberately lighter: a year is up to 365
+-- rows and the heatmap draws squares, not tooltip essays, so the per-visit
+-- jsonb is traded for two small arrays. Names still ride along because a
+-- square with no way to ask "which place?" is just decoration.
+--
+-- Empty days are absent rather than zero-filled -- the grid already knows which
+-- dates exist, and sending 300 zeroes to say "nothing happened" is waste.
+-- ----------------------------------------------------------------------------
+create or replace function gym.attendance_year(p_year int)
+returns table (
+  attendance_date date,
+  visit_count     int,
+  accents         text[],
+  place_names     text[]
+)
+language sql
+stable
+security invoker
+set search_path = gym, pg_temp
+as $$
+  select
+    a.attendance_date,
+    count(*)::int,
+    array_agg(distinct g.accent),
+    array_agg(g.name order by g.name)
+  from gym.attendance a
+  join gym.gyms g on g.id = a.gym_id
+  where a.attendance_date >= make_date(p_year, 1, 1)
+    and a.attendance_date <  make_date(p_year + 1, 1, 1)
+  group by a.attendance_date
+  order by a.attendance_date;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- attendance_rhythm : when you actually go.
+--
+-- Two histograms, both read in the profile's own timezone -- which is the whole
+-- point. `checked_in_at` is a timestamptz, so reading it in UTC would tell an
+-- Indian 7am lifter they are a 1:30am person.
+--
+-- Hours are bucketed on the CLOCK (the hour you walked in), weekdays on the
+-- attendance DATE (the day it counted for). Those can disagree for a late-night
+-- visit, and each side is the one its own question wants.
+--
+-- Both series come back complete, 0..23 and 1..7, zeroes included: a bar chart
+-- with missing categories silently changes shape, and a quiet Wednesday is a
+-- finding, not an absence.
+-- ----------------------------------------------------------------------------
+create or replace function gym.attendance_rhythm()
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = gym, pg_temp
+as $$
+  with me as (
+    select coalesce((select p.timezone from gym.profiles p where p.id = auth.uid()), 'UTC') as tz
+  ),
+  v as (
+    -- RLS already restricts this to the caller's own rows.
+    select extract(hour   from a.checked_in_at at time zone me.tz)::int as h,
+           extract(isodow from a.attendance_date)::int                  as dow,
+           a.attendance_date                                            as d
+    from gym.attendance a
+    cross join me
+  ),
+  hours as (
+    select s.h, (select count(*)::int from v where v.h = s.h) as visits
+    from generate_series(0, 23) as s(h)
+  ),
+  dows as (
+    select s.dow, (select count(*)::int from v where v.dow = s.dow) as visits
+    from generate_series(1, 7) as s(dow)
+  )
+  select jsonb_build_object(
+    'total_visits', (select count(*)::int from v),
+    'first_visit',  (select min(d) from v),
+    'last_visit',   (select max(d) from v),
+
+    'by_hour',    (select jsonb_agg(jsonb_build_object('hour', h,   'visits', visits) order by h)   from hours),
+    'by_weekday', (select jsonb_agg(jsonb_build_object('dow',  dow, 'visits', visits) order by dow) from dows),
+
+    -- mode() returns null on an empty table, which is exactly what a brand-new
+    -- account should get: no claim at all rather than a confident midnight.
+    'typical_hour',    (select mode() within group (order by h)   from v),
+    'typical_weekday', (select mode() within group (order by dow) from v),
+    'earliest_hour',   (select min(h) from v),
+    'latest_hour',     (select max(h) from v)
+  );
+$$;
+
+-- ----------------------------------------------------------------------------
+-- delete_my_account : erase the caller, permanently.
+--
+-- DEFINER, and it has to be: every gym.* row hangs off auth.users by uuid with
+-- ON DELETE CASCADE, and `authenticated` has no privilege on auth.users at all.
+-- There is no service-role key in this project and this function is the reason
+-- one is not needed -- the privilege is bounded to exactly this operation
+-- instead of being handed to the API process wholesale.
+--
+-- It takes NO arguments. The row it deletes is auth.uid() and nothing else can
+-- be named, so there is no parameter to tamper with. auth.uid() reads the
+-- request's JWT claims, which SECURITY DEFINER does not alter -- a definer
+-- function still sees the caller, not the owner.
+--
+-- The child deletes are spelled out even though the cascade would do them.
+-- One transaction either erases everything or leaves the account untouched;
+-- a half-erased account with orphaned push subscriptions still being sent to
+-- is a worse outcome than a failed delete.
+-- ----------------------------------------------------------------------------
+create or replace function gym.delete_my_account()
+returns jsonb
+language plpgsql
+security definer
+set search_path = gym, pg_temp
+as $$
+declare
+  me      uuid := auth.uid();
+  erased  jsonb;
+begin
+  if me is null then
+    raise exception 'Not signed in.' using errcode = '28000';
+  end if;
+
+  with
+    a as (delete from gym.attendance         where user_id = me returning 1),
+    p as (delete from gym.pauses             where user_id = me returning 1),
+    s as (delete from gym.push_subscriptions where user_id = me returning 1),
+    g as (delete from gym.gyms               where user_id = me returning 1),
+    f as (delete from gym.profiles           where id      = me returning 1)
+  select jsonb_build_object(
+    'attendance',    (select count(*)::int from a),
+    'pauses',        (select count(*)::int from p),
+    'subscriptions', (select count(*)::int from s),
+    'gyms',          (select count(*)::int from g),
+    'profiles',      (select count(*)::int from f)
+  ) into erased;
+
+  delete from auth.users where id = me;
+
+  return erased || jsonb_build_object('account', true);
+end;
+$$;
+
+-- ----------------------------------------------------------------------------
 -- Guard: no overloads of the client-callable RPCs.
 --
 -- PostgREST resolves an RPC by NAME, not by signature. The moment two functions
@@ -580,13 +802,18 @@ begin
     where n.nspname = 'gym'
       and p.prokind = 'f'
       and p.proname in ('check_in', 'nearby_gyms', 'today_visits',
-                        'attendance_stats', 'attendance_calendar')
+                        'attendance_stats', 'attendance_calendar', 'place_stats',
+                        'attendance_year', 'attendance_rhythm', 'delete_my_account')
       and p.oid not in (
         coalesce(to_regprocedure('gym.check_in(double precision,double precision,double precision,uuid,text,text)'), 0),
         coalesce(to_regprocedure('gym.nearby_gyms(double precision,double precision)'), 0),
         coalesce(to_regprocedure('gym.today_visits()'), 0),
         coalesce(to_regprocedure('gym.attendance_stats()'), 0),
-        coalesce(to_regprocedure('gym.attendance_calendar(integer,integer)'), 0)
+        coalesce(to_regprocedure('gym.attendance_calendar(integer,integer)'), 0),
+        coalesce(to_regprocedure('gym.place_stats()'), 0),
+        coalesce(to_regprocedure('gym.attendance_year(integer)'), 0),
+        coalesce(to_regprocedure('gym.attendance_rhythm()'), 0),
+        coalesce(to_regprocedure('gym.delete_my_account()'), 0)
       )
   loop
     execute format('drop function %s', fn.sig);

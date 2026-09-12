@@ -20,7 +20,7 @@ import { Switch } from '@/components/ui/switch';
 import { formatDistance, haversineMeters, useGeolocation } from '@/hooks/use-geolocation';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import type { Accent, Gym } from '@/lib/types';
+import type { Accent, Gym, PlaceStats } from '@/lib/types';
 
 const ACCENTS: Accent[] = ['peach', 'sage', 'lavender', 'sky', 'butter', 'blush'];
 
@@ -41,6 +41,8 @@ export function PlacesPage() {
   const [gyms, setGyms] = React.useState<Gym[] | null>(null);
   const [editing, setEditing] = React.useState<Gym | null>(null);
   const [open, setOpen] = React.useState(false);
+  /** Visit counts per place. Null until the first load answers. */
+  const [usage, setUsage] = React.useState<PlaceStats[] | null>(null);
   /** Which cards have something in flight, so each one can say so itself. */
   const [pending, setPending] = React.useState<Record<string, 'saving' | 'removing'>>({});
 
@@ -52,12 +54,40 @@ export function PlacesPage() {
       return next;
     });
 
+  const usageByGym = React.useMemo(
+    () => new Map((usage ?? []).map((u) => [u.gym_id, u])),
+    [usage],
+  );
+  /*
+   * Bars are drawn against the busiest place rather than against the total, so
+   * the most-used place always fills its bar and the rest read as fractions of
+   * it. Against the total, a tidy three-place split would leave every bar a
+   * third full and the comparison would be harder to see, not easier.
+   */
+  const busiest = React.useMemo(
+    () => Math.max(1, ...(usage ?? []).map((u) => u.visits)),
+    [usage],
+  );
+  const totalVisits = React.useMemo(
+    () => (usage ?? []).reduce((sum, u) => sum + u.visits, 0),
+    [usage],
+  );
+  /* Places that have actually been used -- pinning a fourth does not make the
+     habit span four. */
+  const placesUsed = React.useMemo(
+    () => (usage ?? []).filter((u) => u.visits > 0).length,
+    [usage],
+  );
+
   const load = React.useCallback(async () => {
     try {
-      setGyms((await api.gyms.list()).gyms);
+      const [list, stats] = await Promise.all([api.gyms.list(), api.gyms.stats()]);
+      setGyms(list.gyms);
+      setUsage(stats.places);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not load your places.');
       setGyms([]);
+      setUsage([]);
     }
   }, []);
 
@@ -126,6 +156,12 @@ export function PlacesPage() {
           <p className="mt-1 text-muted-foreground text-pretty">
             A place is a point on the map plus a fence around it. Walk inside the fence and the day counts.
           </p>
+          {/* Only worth saying once there is a split to describe. */}
+          {placesUsed > 1 && (
+            <p className="mt-1 text-sm font-bold">
+              {totalVisits} visits across {placesUsed} places.
+            </p>
+          )}
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
@@ -172,6 +208,10 @@ export function PlacesPage() {
               : null;
             const inRange = distance != null && distance <= gym.radius_meters;
             const state = pending[gym.id];
+            // A place pinned a moment ago has no stats row yet; that is the
+            // same story as a place never visited, so it reads as zero rather
+            // than as a missing panel.
+            const used = usageByGym.get(gym.id) ?? null;
 
             return (
               <Card
@@ -210,6 +250,8 @@ export function PlacesPage() {
                   {!gym.is_active && <Badge variant="warn">resting</Badge>}
                 </div>
 
+                <PlaceUsage loading={usage === null} used={used} accent={gym.accent} busiest={busiest} />
+
                 <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                   <Label className="cursor-pointer gap-2 text-xs">
                     <Switch
@@ -240,8 +282,13 @@ export function PlacesPage() {
                       <AlertDialogContent>
                         <AlertDialogTitle>Unpin {gym.name}?</AlertDialogTitle>
                         <AlertDialogDescription>
-                          Every day you logged here goes with it. If you just want it to stop
-                          counting, flip “counts for check-ins” off instead.
+                          {used == null || used.visits === 0
+                            ? 'Every day you logged here goes with it. '
+                            : used.visits === 1
+                              ? 'The one day logged here goes with it. '
+                              : `All ${used.visits} days logged here go with it. `}
+                          If you just want it to stop counting, flip “counts for check-ins” off
+                          instead.
                         </AlertDialogDescription>
                         <AlertDialogFooter>
                           <AlertDialogCancel>Keep it</AlertDialogCancel>
@@ -256,6 +303,93 @@ export function PlacesPage() {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+/** "7 AM", in whatever the reader's locale calls that. */
+function hourLabel(h: number) {
+  return new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
+}
+
+/**
+ * The one-line history of a place: when you were last here, and how often.
+ *
+ * Recent visits are said in days because that is how you think about them
+ * ("two days ago"); anything older becomes a date, because "47 days ago" is a
+ * number you have to do arithmetic on to picture.
+ */
+function lastSeen(used: PlaceStats): string {
+  if (used.visits === 0 || used.last_visit == null) return 'Not visited yet';
+  const days = used.days_since;
+  if (days === 0) return 'Here today';
+  if (days === 1) return 'Yesterday';
+  if (days != null && days < 7) return `${days} days ago`;
+  // Noon keeps the date on the right side of midnight in every timezone.
+  const when = new Date(`${used.last_visit}T12:00:00`);
+  const sameYear = when.getFullYear() === new Date().getFullYear();
+  return `Last on ${when.toLocaleDateString(undefined, {
+    day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }),
+  })}`;
+}
+
+/**
+ * How much of the habit this place is actually carrying.
+ *
+ * The bar is the point: with one place it says nothing and with three it shows
+ * at a glance which one is real and which one was optimism. It is scaled to
+ * the busiest place, so the leader is always full.
+ */
+function PlaceUsage({
+  loading, used, accent, busiest,
+}: {
+  loading: boolean;
+  used: PlaceStats | null;
+  accent: Accent;
+  busiest: number;
+}) {
+  if (loading) return <Skeleton className="h-12 w-full rounded-xl" />;
+
+  const visits = used?.visits ?? 0;
+  const thisMonth = used?.this_month ?? 0;
+  const pct = Math.round((visits / busiest) * 100);
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="font-display text-2xl leading-none font-bold tabular-nums">
+          {visits}
+          <span className="ml-1.5 text-sm font-semibold text-muted-foreground">
+            {visits === 1 ? 'visit' : 'visits'}
+          </span>
+        </p>
+        {thisMonth > 0 && (
+          <p className="text-xs font-bold text-muted-foreground tabular-nums">
+            {thisMonth} this month
+          </p>
+        )}
+      </div>
+
+      <div
+        className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/8"
+        role="img"
+        aria-label={`${visits} visits, ${pct}% of your busiest place`}
+      >
+        <div
+          className="h-full rounded-full transition-[width] duration-700 ease-out"
+          style={{ width: `${pct}%`, background: `var(--${accent})` }}
+        />
+      </div>
+
+      <p className="text-xs font-semibold text-muted-foreground">
+        {used ? lastSeen(used) : 'Not visited yet'}
+        {/* One or two visits do not establish a habit; saying "usually" off a
+            single data point would be the app making something up. */}
+        {used != null && used.typical_hour != null && used.visits >= 3 &&
+          ` · usually around ${hourLabel(used.typical_hour)}`}
+      </p>
     </div>
   );
 }

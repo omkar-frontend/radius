@@ -46,6 +46,19 @@ router.get('/nearby', validate(coords, 'query'), asyncRoute(async (req, res) => 
   res.json({ gyms: data ?? [] });
 }));
 
+/**
+ * GET /api/gyms/stats — how much each place has actually been used.
+ *
+ * Declared above POST and below the other GETs purely for reading order; there
+ * is no GET /:id for `stats` to be mistaken for.
+ */
+router.get('/stats', asyncRoute(async (req, res) => {
+  const { data, error } = await req.db.rpc('place_stats');
+  const failure = fromSupabase(error);
+  if (failure) throw failure;
+  res.json({ places: data ?? [] });
+}));
+
 /** POST /api/gyms — pin a new place. */
 router.post('/', validate(gymBody), asyncRoute(async (req, res) => {
   const { name, address, latitude: lat, longitude: lng, radiusMeters, accent } = req.body;

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Link } from 'react-router-dom';
-import { Crosshair, Flame, Info, MapPin, RefreshCw, Trophy } from 'lucide-react';
+import { Crosshair, Flame, Info, Loader2, MapPin, RefreshCw, Share2, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { CheckInOrb, type OrbState } from '@/components/art/check-in-orb';
 import { MonthDots } from '@/components/art/month-dots';
@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/context/auth';
 import { formatDistance, haversineMeters, useGeolocation } from '@/hooks/use-geolocation';
 import { api, ApiError } from '@/lib/api';
+import { renderShareCard, shareOrSave } from '@/lib/share-card';
 import { cn } from '@/lib/utils';
 import type { CalendarDay, Gym, Stats, TodayVisit } from '@/lib/types';
 
@@ -45,6 +46,7 @@ export function TodayPage() {
   const [visits, setVisits] = React.useState<TodayVisit[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [celebrate, setCelebrate] = React.useState(false);
+  const [sharing, setSharing] = React.useState(false);
 
   const now = new Date();
   const year = now.getFullYear();
@@ -167,6 +169,28 @@ export function TodayPage() {
       toast.error(err instanceof ApiError ? err.message : 'The check-in did not go through.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const share = async () => {
+    if (!stats || sharing) return;
+    setSharing(true);
+    try {
+      const blob = await renderShareCard({
+        displayName: profile?.display_name ?? '',
+        streak: stats.current_streak,
+        streakWeeks: stats.current_streak_weeks,
+        totalDays: stats.total_days,
+        thisMonth: stats.this_month,
+        year, month,
+        days: calendar,
+      });
+      const how = await shareOrSave(blob, `radius-${year}-${String(month).padStart(2, '0')}.png`);
+      if (how === 'saved') toast.success('Card saved to your downloads 🌻');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not draw the card.');
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -299,6 +323,17 @@ export function TodayPage() {
               <CardDescription>One sprout for every day of the streak you're on.</CardDescription>
             </CardHeader>
             <StreakGarden streak={stats?.current_streak ?? 0} className="min-h-14" />
+
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-fit"
+              disabled={!stats || sharing}
+              onClick={() => void share()}
+            >
+              {sharing ? <Loader2 className="animate-spin" /> : <Share2 />}
+              {sharing ? 'Drawing…' : 'Share this'}
+            </Button>
             {stats?.last_visit && (
               <p className="text-xs font-semibold text-muted-foreground">
                 Last visit {new Date(`${stats.last_visit}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}

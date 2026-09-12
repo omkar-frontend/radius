@@ -128,6 +128,33 @@ router.get('/calendar', validate(calendarQuery, 'query'), asyncRoute(async (req,
   res.json({ days: data ?? [] });
 }));
 
+const yearQuery = z.object({
+  year: z.coerce.number().int().min(2000).max(2100),
+});
+
+/**
+ * GET /api/attendance/year?year=
+ *
+ * The heatmap's data. Same per-day aggregation as /calendar but deliberately
+ * lighter — a year of per-visit jsonb is a lot of bytes to spend on squares
+ * that are 10px wide.
+ */
+router.get('/year', validate(yearQuery, 'query'), asyncRoute(async (req, res) => {
+  const { year } = req.validatedQuery;
+  const { data, error } = await req.db.rpc('attendance_year', { p_year: year });
+  const failure = fromSupabase(error);
+  if (failure) throw failure;
+  res.json({ days: data ?? [] });
+}));
+
+/** GET /api/attendance/rhythm — when you go, by hour and by weekday. */
+router.get('/rhythm', asyncRoute(async (req, res) => {
+  const { data, error } = await req.db.rpc('attendance_rhythm');
+  const failure = fromSupabase(error);
+  if (failure) throw failure;
+  res.json({ rhythm: data });
+}));
+
 const notePatch = z.object({
   note: z.string().trim().max(280).nullable().optional(),
   mood: z.enum(['great', 'good', 'okay', 'tired']).nullable().optional(),

@@ -69,6 +69,87 @@ export type CalendarDay = {
   }[];
 };
 
+/**
+ * One pinned place, with how much of the habit it is actually carrying.
+ *
+ * Every place appears, including ones that are resting and ones never visited
+ * — a place missing from this list would read as a bug rather than a nudge —
+ * so every count below can legitimately be 0 and every date can be null.
+ */
+/**
+ * One lit-up day in a year heatmap.
+ *
+ * Deliberately lighter than `CalendarDay`: a year is up to 365 of these, so the
+ * per-visit detail is traded for the two arrays a square actually needs to
+ * draw itself and name itself. Days with nothing are absent, not zero-filled.
+ */
+export type YearDay = {
+  attendance_date: string;
+  visit_count: number;
+  accents: Accent[];
+  place_names: string[];
+};
+
+/**
+ * When you actually go.
+ *
+ * Both series always arrive complete — 24 hours, 7 weekdays, zeroes included —
+ * so a chart cannot silently change shape on a quiet week. Hours are read in
+ * the profile's own timezone; in UTC an Indian 7am lifter is a 1:30am one.
+ */
+export type Rhythm = {
+  total_visits: number;
+  first_visit: string | null;
+  last_visit: string | null;
+  by_hour: { hour: number; visits: number }[];
+  /** ISO weekday: 1 = Monday … 7 = Sunday. */
+  by_weekday: { dow: number; visits: number }[];
+  /** Null until there is anything at all to be typical about. */
+  typical_hour: number | null;
+  typical_weekday: number | null;
+  earliest_hour: number | null;
+  latest_hour: number | null;
+};
+
+/** Everything the app holds about you, as handed back by `GET /api/export`. */
+export type ExportBundle = {
+  exported_at: string;
+  account: { id: string; email: string | null };
+  profile: Record<string, unknown> | null;
+  gyms: Record<string, unknown>[];
+  attendance: {
+    id: string;
+    attendance_date: string;
+    checked_in_at: string;
+    gym_id: string;
+    gym_name: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    accuracy_meters: number | null;
+    distance_meters: number | null;
+    note: string | null;
+    mood: Mood | null;
+  }[];
+  pauses: Record<string, unknown>[];
+};
+
+export type PlaceStats = {
+  gym_id: string;
+  name: string;
+  accent: Accent;
+  is_active: boolean;
+  /** All-time. One visit per place per day, so this is also a day count. */
+  visits: number;
+  this_month: number;
+  this_year: number;
+  first_visit: string | null;
+  last_visit: string | null;
+  /** Days since `last_visit`, in the profile's timezone. Null if never. */
+  days_since: number | null;
+  /** The hour you usually turn up, 0–23, read in your own timezone. */
+  typical_hour: number | null;
+};
+
 export type AttendanceRow = {
   id: string;
   attendance_date: string;

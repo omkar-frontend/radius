@@ -10,6 +10,7 @@ import { JournalPage } from '@/pages/journal-page';
 import { PlacesPage } from '@/pages/places-page';
 import { SettingsPage } from '@/pages/settings-page';
 import { TodayPage } from '@/pages/today-page';
+import { YearPage } from '@/pages/year-page';
 
 function Splash() {
   return (
@@ -41,6 +42,7 @@ export default function App() {
             <Route index element={<TodayPage />} />
             <Route path="places" element={<PlacesPage />} />
             <Route path="journal" element={<JournalPage />} />
+            <Route path="year" element={<YearPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

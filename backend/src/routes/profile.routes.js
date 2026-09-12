@@ -145,4 +145,22 @@ router.patch('/', validate(profilePatch), asyncRoute(async (req, res) => {
   res.json({ profile: data });
 }));
 
+/**
+ * DELETE /api/profile — erase the account and everything in it.
+ *
+ * The work is done by gym.delete_my_account(), a SECURITY DEFINER function that
+ * takes no arguments and only ever deletes auth.uid()'s own row. This route is
+ * a relay: it has no id to pass and no elevated key to do it with, which is the
+ * whole reason the privilege lives in the database instead of here.
+ *
+ * The browser still holds a session for a user who no longer exists afterwards,
+ * so the client must sign out on a 200. There is nothing to sign back into.
+ */
+router.delete('/', asyncRoute(async (req, res) => {
+  const { data, error } = await req.db.rpc('delete_my_account');
+  const failure = fromSupabase(error);
+  if (failure) throw failure;
+  res.json({ ok: true, erased: data });
+}));
+
 export default router;

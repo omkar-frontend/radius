@@ -2,6 +2,7 @@ import * as React from 'react';
 import { BellRing, Loader2, Share } from 'lucide-react';
 import { toast } from 'sonner';
 import { BreaksCard } from '@/components/breaks-card';
+import { DataCard } from '@/components/data-card';
 import { Saving } from '@/components/saving';
 import { useTheme, type Theme } from '@/components/theme-provider';
 import { Button } from '@/components/ui/button';
@@ -172,6 +173,8 @@ export function SettingsPage() {
           </div>
         )}
       </Card>
+
+      <DataCard />
     </div>
   );
 }

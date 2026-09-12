@@ -1,6 +1,6 @@
 import type {
-  AttendanceRow, CalendarDay, CheckInResult, Gym, Mood, NearbyGym, Pause,
-  PauseReason, Profile, Stats, TodayVisit, User,
+  AttendanceRow, CalendarDay, CheckInResult, ExportBundle, Gym, Mood, NearbyGym, Pause,
+  PauseReason, PlaceStats, Profile, Rhythm, Stats, TodayVisit, User, YearDay,
 } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 
@@ -105,7 +105,14 @@ export const api = {
       reminderEnabled: boolean; reminderHour: number;
     }>) =>
       request<{ profile: Profile }>('/profile', { method: 'PATCH', body: JSON.stringify(body) }),
+    /** Irreversible. The session outlives the account, so sign out after this. */
+    erase: () => request<{ ok: true; erased: Record<string, number | boolean> }>(
+      '/profile', { method: 'DELETE' },
+    ),
   },
+
+  /** Everything the app holds about you, in one object. */
+  exportAll: () => request<ExportBundle>('/export'),
 
   push: {
     key: () => request<{ key: string }>('/push/key'),
@@ -119,6 +126,7 @@ export const api = {
     list: () => request<{ gyms: Gym[] }>('/gyms'),
     nearby: (lat: number, lng: number) =>
       request<{ gyms: NearbyGym[] }>('/gyms/nearby' + qs({ lat, lng })),
+    stats: () => request<{ places: PlaceStats[] }>('/gyms/stats'),
     create: (body: {
       name: string; address?: string | null; latitude: number; longitude: number;
       radiusMeters: number; accent: string;
@@ -152,6 +160,8 @@ export const api = {
     /** One entry per DAY, its visits nested under `places`. */
     calendar: (year: number, month: number) =>
       request<{ days: CalendarDay[] }>('/attendance/calendar' + qs({ year, month })),
+    year: (year: number) => request<{ days: YearDay[] }>('/attendance/year' + qs({ year })),
+    rhythm: () => request<{ rhythm: Rhythm }>('/attendance/rhythm'),
     amend: (id: string, body: { note?: string | null; mood?: Mood | null }) =>
       request<{ attendance: { id: string } }>(`/attendance/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   },

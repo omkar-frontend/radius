@@ -10,6 +10,7 @@ import gymRoutes from './routes/gyms.routes.js';
 import attendanceRoutes from './routes/attendance.routes.js';
 import pushRoutes from './routes/push.routes.js';
 import pauseRoutes from './routes/pauses.routes.js';
+import exportRoutes from './routes/export.routes.js';
 
 export function createApp() {
   const app = express();
@@ -33,6 +34,7 @@ export function createApp() {
   app.use('/api/attendance', attendanceRoutes);
   app.use('/api/pauses', pauseRoutes);
   app.use('/api/push', pushRoutes);
+  app.use('/api/export', exportRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

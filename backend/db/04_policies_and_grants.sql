@@ -94,6 +94,10 @@ declare
     'today_visits',
     'attendance_stats',
     'attendance_calendar',
+    'place_stats',
+    'attendance_year',
+    'attendance_rhythm',
+    'delete_my_account',
     'user_local_date',
     'haversine_meters'
   ];

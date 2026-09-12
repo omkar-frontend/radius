@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BookHeart, LogOut, MapPin, Settings, Sun } from 'lucide-react';
+import { BookHeart, CalendarRange, LogOut, MapPin, Settings, Sun } from 'lucide-react';
 import { toast } from 'sonner';
 import { BlobField } from '@/components/art/blob-field';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -15,6 +15,7 @@ const NAV = [
   { to: '/', label: 'Today', icon: Sun, end: true },
   { to: '/places', label: 'Places', icon: MapPin, end: false },
   { to: '/journal', label: 'Journal', icon: BookHeart, end: false },
+  { to: '/year', label: 'Year', icon: CalendarRange, end: false },
 ];
 
 export function AppShell() {

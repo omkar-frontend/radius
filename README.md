@@ -74,6 +74,20 @@ it is idempotent, so it doubles as the upgrade path.
 > would rather apply that one change on its own, run
 > `backend/db/06_multi_place_attendance.sql`, then re-run `02_functions.sql` and
 > `04_policies_and_grants.sql`. No rows are rewritten and nothing is deleted.
+>
+> The later files work the same way: `07_breaks_and_weekly_streak.sql` adds
+> declared time off and the weekly streak rule, and
+> `08_place_stats.sql` adds the per-place counts behind the Places screen,
+> `09_year_and_rhythm.sql` adds the year heatmap and the time-of-day histograms,
+> and `10_account_erasure.sql` adds account deletion. Each one: run the file,
+> then re-run `04_policies_and_grants.sql` so the new functions are granted.
+>
+> **`10_account_erasure.sql` is the one to read before running.** It is the only
+> place in this project that grants a privilege beyond RLS: a `SECURITY DEFINER`
+> function that can delete an `auth.users` row. It takes no arguments and can
+> only ever delete `auth.uid()`'s own account, which is what makes it the safer
+> alternative to putting a service-role key in the API. Skip the file if you do
+> not want it; only the Delete-account button notices.
 
 ### ⚠️ Then expose the schema — nothing works until you do
 
@@ -182,6 +196,10 @@ trigger run as; forcing it would lock them out of the rows they exist to write.
 | `gym.check_in(lat,lon,accuracy,gym_id,note,mood)` | **definer** | the only way an attendance row is written |
 | `gym.attendance_stats()` | invoker | streaks in days, totals in days *and* visits |
 | `gym.attendance_calendar(year,month)` | invoker | the dots for one month, one row per **day** |
+| `gym.place_stats()` | invoker | one row per place — visits, this month, last seen, usual hour |
+| `gym.attendance_year(year)` | invoker | every lit-up day of a year, for the heatmap |
+| `gym.attendance_rhythm()` | invoker | when you go: by hour and by weekday, in your own timezone |
+| `gym.delete_my_account()` | **definer** | erases the caller — see `10_account_erasure.sql` |
 
 `check_in` picks a place by ranking all of yours at once, and the ordering *is*
 the decision:
@@ -259,13 +277,19 @@ GET    /api/health                  (open)
 
 GET    /api/profile                 GET    /api/gyms
 PATCH  /api/profile                 GET    /api/gyms/nearby?lat=&lng=
+                                    GET    /api/gyms/stats   (per-place counts)
                                     POST   /api/gyms
 POST   /api/attendance/check-in     PATCH  /api/gyms/:id
 GET    /api/attendance?from=&to=&limit=     DELETE /api/gyms/:id
 GET    /api/attendance/today        (places already marked today)
 GET    /api/attendance/stats
 GET    /api/attendance/calendar?year=&month=   (one entry per day)
+GET    /api/attendance/year?year=   (the heatmap)
+GET    /api/attendance/rhythm       (by hour, by weekday)
 PATCH  /api/attendance/:id          (note and mood only)
+
+GET    /api/export                  (everything, as one JSON object)
+DELETE /api/profile                 (erase the account — irreversible)
 ```
 
 ---

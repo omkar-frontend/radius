@@ -10,7 +10,7 @@ type AuthState = {
   /** App-level profile from our API. Null until the first fetch lands. */
   profile: Profile | null;
   loading: boolean;
-  signOut: () => Promise<void>;
+  signOut: (scope?: 'global' | 'local') => Promise<void>;
   refreshProfile: () => Promise<void>;
   setProfile: (profile: Profile) => void;
 };
@@ -78,8 +78,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; };
   }, [userId]);
 
-  const signOut = React.useCallback(async () => {
-    await supabase.auth.signOut();
+  /**
+   * Sign out. Global by default, which is the right answer for a person
+   * leaving a shared machine: it revokes the refresh token server-side.
+   *
+   * 'local' only clears this browser, and exists for the one case where the
+   * server call cannot succeed -- signing out of an account that has just been
+   * deleted is a request signed by a user who no longer exists. Asking for a
+   * revocation there can fail and strand the tab signed in to nothing.
+   */
+  const signOut = React.useCallback(async (scope: 'global' | 'local' = 'global') => {
+    await supabase.auth.signOut({ scope });
   }, []);
 
   const value = React.useMemo<AuthState>(
