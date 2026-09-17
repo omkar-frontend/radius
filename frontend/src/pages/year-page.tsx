@@ -1,13 +1,20 @@
 import * as React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
-import { RhythmBars } from '@/components/art/rhythm-bars';
 import { YearHeatmap } from '@/components/art/year-heatmap';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError } from '@/lib/api';
 import type { Rhythm, YearDay } from '@/lib/types';
+
+/**
+ * Recharts is ~330 kB and these two histograms are the only place it is used,
+ * so it is fetched when someone opens their year rather than on first paint.
+ */
+const RhythmChart = React.lazy(() =>
+  import('@/components/art/rhythm-chart').then((m) => ({ default: m.RhythmChart })),
+);
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -146,19 +153,21 @@ export function YearPage() {
         </CardHeader>
 
         {rhythm === null ? (
-          <Skeleton className="h-24 w-full rounded-xl" />
+          <Skeleton className="h-28 w-full rounded-xl" />
         ) : (
-          <RhythmBars
-            accent="peach"
-            data={rhythm.by_hour.map(({ hour, visits }) => ({
-              // Only every third hour is labelled; 24 labels on a phone is a
-              // smear. The title attribute keeps all of them reachable.
-              label: hour % 3 === 0 ? shortHour(hour) : '',
-              value: visits,
-              emphasis: hour === rhythm.typical_hour,
-              title: `${hourLabel(hour)} — ${visits} visit${visits === 1 ? '' : 's'}`,
-            }))}
-          />
+          <React.Suspense fallback={<Skeleton className="h-28 w-full rounded-xl" />}>
+            <RhythmChart
+              accent="peach"
+              data={rhythm.by_hour.map(({ hour, visits }) => ({
+                // Only every third hour is ticked; 24 labels on a phone is a
+                // smear. The tooltip keeps all of them reachable.
+                tick: hour % 3 === 0 ? shortHour(hour) : '',
+                label: hourLabel(hour),
+                value: visits,
+                emphasis: hour === rhythm.typical_hour,
+              }))}
+            />
+          </React.Suspense>
         )}
       </Card>
 
@@ -169,17 +178,19 @@ export function YearPage() {
         </CardHeader>
 
         {rhythm === null ? (
-          <Skeleton className="h-24 w-full rounded-xl" />
+          <Skeleton className="h-28 w-full rounded-xl" />
         ) : (
-          <RhythmBars
-            accent="sage"
-            data={rhythm.by_weekday.map(({ dow, visits }) => ({
-              label: DOW[dow - 1],
-              value: visits,
-              emphasis: dow === rhythm.typical_weekday,
-              title: `${DOW[dow - 1]} — ${visits} visit${visits === 1 ? '' : 's'}`,
-            }))}
-          />
+          <React.Suspense fallback={<Skeleton className="h-28 w-full rounded-xl" />}>
+            <RhythmChart
+              accent="sage"
+              data={rhythm.by_weekday.map(({ dow, visits }) => ({
+                tick: DOW[dow - 1],
+                label: DOW[dow - 1],
+                value: visits,
+                emphasis: dow === rhythm.typical_weekday,
+              }))}
+            />
+          </React.Suspense>
         )}
       </Card>
     </div>

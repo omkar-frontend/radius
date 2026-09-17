@@ -70,6 +70,23 @@ grant update (note, mood) on gym.attendance to authenticated;
 -- stops the streak being judged -- so ordinary INSERT is fine here.
 grant select, insert, update, delete on gym.pauses to authenticated;
 
+-- Push subscriptions -- guarded, because the table is born later, in
+-- 05_push_reminders.sql, which runs after this file on a fresh install.
+--
+-- It has to be re-granted here all the same: the blanket revoke at the top of
+-- this file strips it, and the README tells you to re-run this file after every
+-- later migration. Without this block, following those instructions silently
+-- breaks reminders -- the browser's subscribe POST fails with 42501, no device
+-- row survives, and due_reminders() is left with nobody to push to. The sender
+-- keeps working throughout, because it reaches the table only through
+-- SECURITY DEFINER functions, so nothing looks broken from that end.
+do $$
+begin
+  if to_regclass('gym.push_subscriptions') is not null then
+    execute 'grant select, insert, update, delete on gym.push_subscriptions to authenticated';
+  end if;
+end $$;
+
 -- `anon` deliberately keeps schema USAGE and nothing else: PostgREST needs
 -- USAGE to answer at all, but every route in this app requires a session.
 

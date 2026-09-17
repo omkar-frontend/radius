@@ -28,6 +28,9 @@ function fill(accents: string[], visits: number): string {
   return `linear-gradient(135deg, ${colours.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
 }
 
+type Cell = { date: Date; inYear: boolean };
+type Month = { month: number; label: string; weeks: Cell[][] };
+
 /**
  * A year as a wall of squares, Monday at the top, one column per week.
  *
@@ -35,6 +38,11 @@ function fill(accents: string[], visits: number): string {
  * the year gets a square whether or not anything happened, because the empty
  * ones are half the picture. Days after today are drawn fainter — an unlived
  * Thursday is not a missed one.
+ *
+ * Weeks are gathered into months so each name is written once, over the block
+ * it names, with a gap between blocks. A week that straddles a boundary belongs
+ * to the month it starts in — splitting it would break the seven-day columns,
+ * and the gap lands close enough to read as the turn of the month.
  *
  * Scrolls horizontally on its own rather than squeezing: 53 columns at a
  * readable size does not fit a phone, and a year crushed to 4px a week tells
@@ -48,42 +56,45 @@ export function YearHeatmap({
     [days],
   );
 
-  /** Columns of 7, starting on the Monday on or before 1 January. */
-  const weeks = React.useMemo(() => {
+  const months = React.useMemo<Month[]>(() => {
     const first = new Date(year, 0, 1);
     const start = new Date(first);
     start.setDate(start.getDate() - ((first.getDay() + 6) % 7));   // back to Monday
 
     const last = new Date(year, 11, 31);
-    const out: { date: Date; inYear: boolean }[][] = [];
+    const out: Month[] = [];
     const cursor = new Date(start);
 
     while (cursor <= last) {
-      const column: { date: Date; inYear: boolean }[] = [];
+      const week: Cell[] = [];
       for (let i = 0; i < 7; i++) {
-        column.push({ date: new Date(cursor), inYear: cursor.getFullYear() === year });
+        week.push({ date: new Date(cursor), inYear: cursor.getFullYear() === year });
         cursor.setDate(cursor.getDate() + 1);
       }
-      out.push(column);
+
+      // The week's own month: the first day of it that falls inside the year,
+      // so the leading week of January is not filed under December.
+      const owner = week.find((c) => c.inYear)!.date;
+      const month = owner.getMonth();
+
+      if (out.at(-1)?.month === month) out.at(-1)!.weeks.push(week);
+      else out.push({
+        month,
+        label: owner.toLocaleDateString(undefined, { month: 'short' }),
+        weeks: [week],
+      });
     }
     return out;
   }, [year]);
 
   const todayIso = iso(new Date());
 
-  // Month labels sit above the first column whose Monday-week contains the 1st.
-  const monthLabel = (column: { date: Date; inYear: boolean }[], index: number) => {
-    const firstOfMonth = column.find((c) => c.inYear && c.date.getDate() <= 7);
-    if (!firstOfMonth || index === 0) return null;
-    return firstOfMonth.date.toLocaleDateString(undefined, { month: 'short' });
-  };
-
   return (
     <div className={cn('w-full', className)}>
       <div className="overflow-x-auto pb-1">
-        <div className="flex w-max gap-[3px]">
+        <div className="flex w-max items-start gap-3">
           {/* The weekday rail. Alternate labels only; seven would be a wall. */}
-          <div className="mr-1 flex shrink-0 flex-col gap-[3px] pt-[15px]">
+          <div className="flex shrink-0 flex-col gap-[3px] pt-[15px]">
             {WEEKDAYS.map((d, i) => (
               <span
                 key={i}
@@ -94,36 +105,42 @@ export function YearHeatmap({
             ))}
           </div>
 
-          {weeks.map((column, wi) => (
-            <div key={wi} className="flex flex-col gap-[3px]">
-              <span className="h-[12px] text-[9px] leading-3 font-bold text-muted-foreground/70">
-                {monthLabel(column, wi)}
+          {months.map((m) => (
+            <div key={m.month} className="flex flex-col">
+              <span className="h-[12px] text-[9px] leading-3 font-bold whitespace-nowrap text-muted-foreground/70">
+                {m.label}
               </span>
 
-              {column.map(({ date, inYear }) => {
-                const key = iso(date);
-                const hit = inYear ? marked.get(key) : undefined;
-                const future = key > todayIso;
+              <div className="flex gap-[3px]">
+                {m.weeks.map((week, wi) => (
+                  <div key={wi} className="flex flex-col gap-[3px]">
+                    {week.map(({ date, inYear }) => {
+                      const key = iso(date);
+                      const hit = inYear ? marked.get(key) : undefined;
+                      const future = key > todayIso;
 
-                if (!inYear) return <span key={key} className="size-3" />;
+                      if (!inYear) return <span key={key} className="size-3" />;
 
-                return (
-                  <div
-                    key={key}
-                    title={hit
-                      ? `${key} — ${hit.place_names.join(' · ')}`
-                      : `${key} — nothing`}
-                    className={cn(
-                      'size-3 rounded-[3px] transition-colors',
-                      !hit && (future
-                        ? 'bg-foreground/[0.04]'
-                        : 'bg-foreground/[0.09]'),
-                      key === todayIso && 'ring-2 ring-primary/70',
-                    )}
-                    style={hit ? { background: fill(hit.accents, hit.visit_count) } : undefined}
-                  />
-                );
-              })}
+                      return (
+                        <div
+                          key={key}
+                          title={hit
+                            ? `${key} — ${hit.place_names.join(' · ')}`
+                            : `${key} — nothing`}
+                          className={cn(
+                            'size-3 rounded-[3px] transition-colors',
+                            !hit && (future
+                              ? 'bg-foreground/[0.04]'
+                              : 'bg-foreground/[0.09]'),
+                            key === todayIso && 'ring-2 ring-primary/70',
+                          )}
+                          style={hit ? { background: fill(hit.accents, hit.visit_count) } : undefined}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           ))}
         </div>
