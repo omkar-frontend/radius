@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 05_push_reminders.sql
+--  Radius - 05_push_reminders.sql
 --
 --  Evening nudges: "no mark yet today". Run this once, after 01-04, in the
 --  Supabase SQL Editor. It is idempotent -- re-running changes nothing.

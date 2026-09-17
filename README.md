@@ -36,7 +36,7 @@ browser                          Supabase Auth        our API              Postg
   password reset all happen in `supabase.auth`, straight from the page. Our API
   is not in that path and never sees a password.
 * **The API only verifies.** `requireAuth` reads the bearer token, asks
-  `supabase.auth.getUser(token)` who it is, and caches that answer for 60s —
+  `supabase.auth.getUser(token)` who it is, and caches that answer for 60s -
   otherwise one dashboard load costs four auth round trips. Negative results are
   cached too, so a junk token can't be used to hammer Supabase. If Supabase is
   unreachable it answers **503**, not 401, so a network blip doesn't look like a
@@ -44,7 +44,7 @@ browser                          Supabase Auth        our API              Postg
 * **RLS does the enforcing.** The same token is forwarded to PostgREST, so every
   query runs as that user. There is **no service-role key** in this project. If
   the API has a bug, the database still holds the line.
-* **The frontend never queries tables directly** — no `supabase.from(...)`
+* **The frontend never queries tables directly** - no `supabase.from(...)`
   anywhere. `supabase-js` in the browser is used for auth only; all data goes
   through the API. (Same rule as jb.)
 
@@ -66,7 +66,7 @@ the Supabase SQL editor, **in order**:
 | `backend/db/02_functions.sql` | distance maths + the RPCs (`check_in`, `attendance_stats`, …) |
 | `backend/db/03_rls.sql`       | GRANTs and Row Level Security policies |
 
-Or paste `backend/db/00_all_in_one.sql` once — it is those three in order, and
+Or paste `backend/db/00_all_in_one.sql` once - it is those three in order, and
 it is idempotent, so it doubles as the upgrade path.
 
 > **Already running an older copy?** `00_all_in_one.sql` migrates you in place,
@@ -89,33 +89,33 @@ it is idempotent, so it doubles as the upgrade path.
 > alternative to putting a service-role key in the API. Skip the file if you do
 > not want it; only the Delete-account button notices.
 
-### ⚠️ Then expose the schema — nothing works until you do
+### ⚠️ Then expose the schema - nothing works until you do
 
 **Dashboard → Project Settings → API → Exposed schemas → add `gym`.**
 
 PostgREST only serves schemas on that list. Until `gym` is on it every query
-comes back `PGRST106 — Invalid schema: gym`. Your project currently exposes
+comes back `PGRST106 - Invalid schema: gym`. Your project currently exposes
 `api, public, graphql_public, shield_schema, ajinkyart, portfolio, jobs_board`;
 `gym` needs to join them.
 
 > This is a **shared** Supabase project (jb lives in `jobs_board`). That's exactly
-> why all of radius sits in its own schema — the blanket `REVOKE`s in
+> why all of radius sits in its own schema - the blanket `REVOKE`s in
 > `03_rls.sql` are scoped to `gym` and cannot touch your other apps' grants.
 
 ### Schema
 
-**`gym.profiles`** — 1:1 with `auth.users`, created automatically on sign-up.
+**`gym.profiles`** - 1:1 with `auth.users`, created automatically on sign-up.
 
 | column | type | notes |
 |---|---|---|
 | `id` | `uuid` PK | → `auth.users(id)` `on delete cascade` |
 | `display_name` | `text` | 1–60 chars, defaults to the email's local part |
 | `avatar_emoji` | `text` | ≤ 8 chars |
-| `timezone` | `text` | IANA name — **decides which calendar day a check-in lands on** |
+| `timezone` | `text` | IANA name - **decides which calendar day a check-in lands on** |
 | `weekly_goal` | `smallint` | 1–7 |
 | `created_at` / `updated_at` | `timestamptz` | `updated_at` maintained by trigger |
 
-**`gym.gyms`** — a point plus a fence.
+**`gym.gyms`** - a point plus a fence.
 
 | column | type | notes |
 |---|---|---|
@@ -128,11 +128,11 @@ comes back `PGRST106 — Invalid schema: gym`. Your project currently exposes
 | `accent` | `text` | one of six palette names |
 | `is_active` | `boolean` | inactive places stop counting without losing history |
 
-**`gym.attendance`** — the log. One row per person **per place** per day.
+**`gym.attendance`** - the log. One row per person **per place** per day.
 
 A day is a *set* of visits, not a single row: the gym at 7am and the badminton
 court at 9pm are two places, two real visits, two rows. What stays once-per-day
-is returning to the *same* place — walking back in at lunchtime does not mint a
+is returning to the *same* place - walking back in at lunchtime does not mint a
 second row.
 
 Two numbers follow from that, and the code is careful to keep them apart:
@@ -142,7 +142,7 @@ Two numbers follow from that, and the code is careful to keep them apart:
 | **visit** | one `(user, place, date)` row |
 | **day** | a date holding at least one visit |
 
-Streaks count **days**, so a two-place Tuesday is a better Tuesday — not two
+Streaks count **days**, so a two-place Tuesday is a better Tuesday - not two
 days of streak. `attendance_stats()` returns both (`total_days`,
 `total_visits`).
 
@@ -151,7 +151,7 @@ days of streak. `attendance_stats()` returns both (`total_days`,
 | `id` | `uuid` PK | |
 | `user_id` | `uuid` | → `auth.users(id)` |
 | `gym_id` | `uuid` | → `gym.gyms(id)` `on delete cascade` |
-| `attendance_date` | `date` | **`unique (user_id, gym_id, attendance_date)`** — one per place per day |
+| `attendance_date` | `date` | **`unique (user_id, gym_id, attendance_date)`** - one per place per day |
 | `checked_in_at` | `timestamptz` | |
 | `latitude` / `longitude` | `double precision` | where you actually were |
 | `accuracy_meters` | `double precision` | what the phone claimed |
@@ -160,10 +160,10 @@ days of streak. `attendance_stats()` returns both (`total_days`,
 
 ### Permissions
 
-Two independent gates — a request has to pass both:
+Two independent gates - a request has to pass both:
 
-* **GRANT** — may this role touch the table/column at all?
-* **POLICY** — which rows, out of the ones it may touch?
+* **GRANT** - may this role touch the table/column at all?
+* **POLICY** - which rows, out of the ones it may touch?
 
 | table | `authenticated` may | policy |
 |---|---|---|
@@ -181,7 +181,7 @@ centre. So a client can't POST `distance_meters: 0` from the sofa, and can't
 back-date a visit. The column-level `update (note, mood)` grant is what lets you
 add a note later without being able to rewrite the distance.
 
-RLS is **enabled but not forced** — deliberately. `FORCE` would also apply the
+RLS is **enabled but not forced** - deliberately. `FORCE` would also apply the
 policies to the table owner, which is exactly who `check_in()` and the sign-up
 trigger run as; forcing it would lock them out of the rows they exist to write.
 
@@ -189,27 +189,27 @@ trigger run as; forcing it would lock them out of the rows they exist to write.
 
 | function | security | purpose |
 |---|---|---|
-| `gym.haversine_meters(lat1,lon1,lat2,lon2)` | — | great-circle metres, no PostGIS needed |
+| `gym.haversine_meters(lat1,lon1,lat2,lon2)` | - | great-circle metres, no PostGIS needed |
 | `gym.user_local_date()` | definer | your "today", in your own timezone |
 | `gym.nearby_gyms(lat,lon)` | invoker | your gyms + live distance + `in_range` + `marked_today` |
 | `gym.today_visits()` | invoker | the places today already holds, oldest first |
 | `gym.check_in(lat,lon,accuracy,gym_id,note,mood)` | **definer** | the only way an attendance row is written |
 | `gym.attendance_stats()` | invoker | streaks in days, totals in days *and* visits |
 | `gym.attendance_calendar(year,month)` | invoker | the dots for one month, one row per **day** |
-| `gym.place_stats()` | invoker | one row per place — visits, this month, last seen, usual hour |
+| `gym.place_stats()` | invoker | one row per place - visits, this month, last seen, usual hour |
 | `gym.attendance_year(year)` | invoker | every lit-up day of a year, for the heatmap |
 | `gym.attendance_rhythm()` | invoker | when you go: by hour and by weekday, in your own timezone |
-| `gym.delete_my_account()` | **definer** | erases the caller — see `10_account_erasure.sql` |
+| `gym.delete_my_account()` | **definer** | erases the caller - see `10_account_erasure.sql` |
 
 `check_in` picks a place by ranking all of yours at once, and the ordering *is*
 the decision:
 
 | rank | situation | outcome |
 |---|---|---|
-| 0 | in range, not yet marked today | **marked** — badminton in the evening outranks the gym you already did, even if the gym is marginally closer |
+| 0 | in range, not yet marked today | **marked** - badminton in the evening outranks the gym you already did, even if the gym is marginally closer |
 | 1 | in range, already marked today | `already_checked_in` |
-| 2 | out of range, not yet marked | `too_far` — and this is the one worth walking towards |
-| 3 | out of range, already marked | `too_far` with `marked_today: true` — everything is done |
+| 2 | out of range, not yet marked | `too_far` - and this is the one worth walking towards |
+| 3 | out of range, already marked | `too_far` with `marked_today: true` - everything is done |
 
 It returns a jsonb verdict rather than raising, because "you're too far" is an
 ordinary answer, not a fault:
@@ -221,7 +221,7 @@ ordinary answer, not a fault:
 { "status": "no_gyms",            "message": "Add a gym location first." }
 ```
 
-`already_checked_in` means *this place* is done today — **not** the day. Being
+`already_checked_in` means *this place* is done today - **not** the day. Being
 done at the gym says nothing about the badminton court, which is why the client
 sends `gymId`: the screen has already named a place, and a GPS reading that
 drifts between the render and the tap must not quietly mark a different one.
@@ -264,7 +264,7 @@ VITE_SUPABASE_URL=…
 VITE_SUPABASE_ANON_KEY=…
 ```
 
-The anon key is in the frontend by design — it grants nothing on its own, and
+The anon key is in the frontend by design - it grants nothing on its own, and
 every table is behind RLS keyed on `auth.uid()`.
 
 ### API
@@ -289,7 +289,7 @@ GET    /api/attendance/rhythm       (by hour, by weekday)
 PATCH  /api/attendance/:id          (note and mood only)
 
 GET    /api/export                  (everything, as one JSON object)
-DELETE /api/profile                 (erase the account — irreversible)
+DELETE /api/profile                 (erase the account - irreversible)
 ```
 
 ---
@@ -300,7 +300,7 @@ The default `radius_meters` is **2**, as asked. Be aware of what that means in
 practice: browser geolocation on a phone is typically accurate to **10–30 m**
 outdoors and considerably worse indoors, so a 2 m fence will often refuse you
 while you are standing inside the building. Nothing is broken when that happens
-— the GPS simply isn't that precise.
+- the GPS simply isn't that precise.
 
 The app is honest about this rather than fudging it:
 
@@ -323,6 +323,6 @@ It's set per place, so a small studio and a large sports complex can differ.
   before React boots, so there's no white flash.
 * Fraunces (display) + Nunito (body), drifting colour blobs, paper grain, and a
   paper-cut horizon.
-* The check-in button is a breathing orb whose ring fills as you approach — the
+* The check-in button is a breathing orb whose ring fills as you approach - the
   proximity scale is logarithmic, so the last few metres don't eat the whole range.
 * `prefers-reduced-motion` switches all of it off.

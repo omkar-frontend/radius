@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 08_place_stats.sql
+--  Radius - 08_place_stats.sql
 --
 --  Adds gym.place_stats(): one row per pinned place, with how often you have
 --  actually been there.

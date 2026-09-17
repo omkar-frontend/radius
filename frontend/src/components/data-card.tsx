@@ -16,8 +16,8 @@ import { attendanceCsv, download, exportName } from '@/lib/export';
 /**
  * Take your data with you, or take it away entirely.
  *
- * Both halves read from the same place — one endpoint that returns everything
- * under the caller's own token — so the export cannot quietly omit a table the
+ * Both halves read from the same place - one endpoint that returns everything
+ * under the caller's own token - so the export cannot quietly omit a table the
  * deletion would still remove.
  */
 export function DataCard() {
@@ -120,7 +120,7 @@ function DangerCard({ onGone }: { onGone: (scope?: 'global' | 'local') => Promis
         </CardTitle>
         <CardDescription className="text-pretty">
           Removes your profile, your places, every check-in and every break, and the
-          sign-in itself. It cannot be undone — not by you and not by us. Download
+          sign-in itself. It cannot be undone - not by you and not by us. Download
           your data first if you want to keep it.
         </CardDescription>
       </CardHeader>

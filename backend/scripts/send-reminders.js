@@ -63,7 +63,7 @@ let failed = 0;
 for (const row of due) {
   const payload = JSON.stringify({
     title: 'No mark yet today 🌿',
-    body: `${row.display_name?.split(' ')[0] ?? 'Hey'} — you have not checked in yet. There is still time.`,
+    body: `${row.display_name?.split(' ')[0] ?? 'Hey'} - you have not checked in yet. There is still time.`,
     url: APP_URL,
     tag: 'radius-daily',
   });

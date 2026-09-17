@@ -57,7 +57,7 @@ export type TodayVisit = {
 export type CalendarDay = {
   attendance_date: string;
   visit_count: number;
-  /** Distinct accents of that day's places — two of them means a split dot. */
+  /** Distinct accents of that day's places - two of them means a split dot. */
   accents: Accent[];
   places: {
     gym_id: string;
@@ -73,7 +73,7 @@ export type CalendarDay = {
  * One pinned place, with how much of the habit it is actually carrying.
  *
  * Every place appears, including ones that are resting and ones never visited
- * — a place missing from this list would read as a bug rather than a nudge —
+ * - a place missing from this list would read as a bug rather than a nudge -
  * so every count below can legitimately be 0 and every date can be null.
  */
 /**
@@ -93,7 +93,7 @@ export type YearDay = {
 /**
  * When you actually go.
  *
- * Both series always arrive complete — 24 hours, 7 weekdays, zeroes included —
+ * Both series always arrive complete - 24 hours, 7 weekdays, zeroes included -
  * so a chart cannot silently change shape on a quiet week. Hours are read in
  * the profile's own timezone; in UTC an Indian 7am lifter is a 1:30am one.
  */
@@ -164,7 +164,7 @@ export type AttendanceRow = {
 /**
  * Days and visits are different numbers now, and the names say which is which:
  * a day you did the gym and badminton is 1 day and 2 visits. Streaks count
- * days — a busier Tuesday is a better Tuesday, not two days of streak.
+ * days - a busier Tuesday is a better Tuesday, not two days of streak.
  */
 export type PauseReason = 'holiday' | 'injured' | 'ill' | 'other';
 
@@ -197,7 +197,7 @@ export type Stats = {
    * it was, so rest days cost nothing.
    */
   current_streak: number;
-  /** Visits inside the current streak — >= current_streak. */
+  /** Visits inside the current streak - >= current_streak. */
   current_streak_visits: number;
   /** Weeks the current run spans. 0 when the run is still empty. */
   current_streak_weeks: number;
@@ -228,7 +228,7 @@ export type Stats = {
 };
 
 /**
- * `already_checked_in` means *this place* is done today, not the day — the
+ * `already_checked_in` means *this place* is done today, not the day - the
  * other places you have pinned are still open until you visit them.
  */
 export type CheckInResult =
@@ -252,7 +252,7 @@ export type CheckInResult =
       status: 'too_far';
       gym_id: string; gym_name: string; accent: Accent;
       distance_meters: number; radius_meters: number;
-      /** True only when every place is already done — "all wrapped up". */
+      /** True only when every place is already done - "all wrapped up". */
       marked_today: boolean;
     }
   | { status: 'no_gyms'; message: string };

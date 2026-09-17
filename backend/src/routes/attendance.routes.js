@@ -20,7 +20,7 @@ const checkInBody = z.object({
  * POST /api/attendance/check-in
  *
  * The browser's coordinates are only ever a *claim*. The database function
- * recomputes the distance against the stored gym centre and decides — this
+ * recomputes the distance against the stored gym centre and decides - this
  * route just relays the verdict.
  *
  * A day can hold one mark per place, so `gymId` is worth sending: without it
@@ -28,7 +28,7 @@ const checkInBody = z.object({
  * may have shown you a different one while the GPS was still settling. With it,
  * what the screen promised is what gets written.
  *
- * `already_checked_in` means *this place* is done today — not the day. It is
+ * `already_checked_in` means *this place* is done today - not the day. It is
  * still a 200: asking again is not an error, and other places stay open.
  */
 router.post('/check-in', validate(checkInBody), asyncRoute(async (req, res) => {
@@ -58,7 +58,7 @@ router.post('/check-in', validate(checkInBody), asyncRoute(async (req, res) => {
 const listQuery = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  // Visits, not days — a two-place day spends two of these. The ceiling is
+  // Visits, not days - a two-place day spends two of these. The ceiling is
   // raised accordingly so "roughly the last six months" still fits.
   limit: z.coerce.number().int().min(1).max(1000).default(120),
 });
@@ -67,7 +67,7 @@ const listQuery = z.object({
 router.get('/', validate(listQuery, 'query'), asyncRoute(async (req, res) => {
   const { from, to, limit } = req.validatedQuery;
 
-  // A day can now carry several rows, so checked_in_at is the tie-break —
+  // A day can now carry several rows, so checked_in_at is the tie-break -
   // without it the order within a day is whatever the planner felt like, and
   // the journal would reshuffle morning and evening between reloads.
   let query = req.db
@@ -87,7 +87,7 @@ router.get('/', validate(listQuery, 'query'), asyncRoute(async (req, res) => {
 }));
 
 /**
- * GET /api/attendance/today — the places already marked today, oldest first.
+ * GET /api/attendance/today - the places already marked today, oldest first.
  *
  * The Today screen needs this to aim the orb at the nearest place you have
  * NOT been to yet. "Today" is the caller's own local date, resolved in the
@@ -100,7 +100,7 @@ router.get('/today', asyncRoute(async (req, res) => {
   res.json({ visits: data ?? [] });
 }));
 
-/** GET /api/attendance/stats — streaks (in days) and totals (in days + visits). */
+/** GET /api/attendance/stats - streaks (in days) and totals (in days + visits). */
 router.get('/stats', asyncRoute(async (req, res) => {
   const { data, error } = await req.db.rpc('attendance_stats');
   const failure = fromSupabase(error);
@@ -136,7 +136,7 @@ const yearQuery = z.object({
  * GET /api/attendance/year?year=
  *
  * The heatmap's data. Same per-day aggregation as /calendar but deliberately
- * lighter — a year of per-visit jsonb is a lot of bytes to spend on squares
+ * lighter - a year of per-visit jsonb is a lot of bytes to spend on squares
  * that are 10px wide.
  */
 router.get('/year', validate(yearQuery, 'query'), asyncRoute(async (req, res) => {
@@ -147,7 +147,7 @@ router.get('/year', validate(yearQuery, 'query'), asyncRoute(async (req, res) =>
   res.json({ days: data ?? [] });
 }));
 
-/** GET /api/attendance/rhythm — when you go, by hour and by weekday. */
+/** GET /api/attendance/rhythm - when you go, by hour and by weekday. */
 router.get('/rhythm', asyncRoute(async (req, res) => {
   const { data, error } = await req.db.rpc('attendance_rhythm');
   const failure = fromSupabase(error);
@@ -160,7 +160,7 @@ const notePatch = z.object({
   mood: z.enum(['great', 'good', 'okay', 'tired']).nullable().optional(),
 }).refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 
-/** PATCH /api/attendance/:id — only note + mood are writable (column-level GRANT). */
+/** PATCH /api/attendance/:id - only note + mood are writable (column-level GRANT). */
 router.patch('/:id', validate(notePatch), asyncRoute(async (req, res) => {
   const { note, mood } = req.body;
   const patch = {

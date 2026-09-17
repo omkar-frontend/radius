@@ -1,9 +1,9 @@
 -- ============================================================================
---  Radius — 07_breaks_and_weekly_streak.sql
+--  Radius - 07_breaks_and_weekly_streak.sql
 --
 --  Two changes that belong together:
 --
---    1. gym.pauses  — declared time off (holiday, injury, illness).
+--    1. gym.pauses  - declared time off (holiday, injury, illness).
 --    2. The streak is now judged a WEEK at a time against profiles.weekly_goal
 --       instead of demanding an unbroken chain of days. It is still REPORTED
 --       in days, because "47 days" means something and "9 weeks" does not.

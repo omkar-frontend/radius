@@ -34,7 +34,7 @@ export function MapPicker({
   longitude: number | null;
   radius: number;
   accent: Accent;
-  /** Where to look while nothing is pinned yet — usually the device's fix. */
+  /** Where to look while nothing is pinned yet - usually the device's fix. */
   fallback?: { latitude: number; longitude: number } | null;
   onPick: (latitude: number, longitude: number) => void;
   className?: string;

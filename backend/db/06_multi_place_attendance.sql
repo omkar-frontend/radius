@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 06_multi_place_attendance.sql
+--  Radius - 06_multi_place_attendance.sql
 --
 --  Upgrade an already-deployed database from
 --      one mark per day      ->  one mark per PLACE per day
@@ -67,7 +67,7 @@ comment on table gym.attendance is
 notify pgrst, 'reload schema';
 
 -- ----------------------------------------------------------------------------
--- Report — confirm what the table now enforces, and what it would allow.
+-- Report - confirm what the table now enforces, and what it would allow.
 -- ----------------------------------------------------------------------------
 select
   'unique constraints on gym.attendance' as what,

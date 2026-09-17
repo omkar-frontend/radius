@@ -4,7 +4,7 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/
 import { cn } from '@/lib/utils';
 
 export type RhythmDatum = {
-  /** The axis tick. Empty draws nothing — 24 hours labelled is a smear. */
+  /** The axis tick. Empty draws nothing - 24 hours labelled is a smear. */
   tick: string;
   /** Written out in full for the tooltip, where "9 AM" has room to breathe. */
   label: string;
@@ -23,7 +23,7 @@ type Row = RhythmDatum & { index: number };
  * later. So the hovered bucket is shown inside its window rather than alone,
  * with the band's share of the year underneath.
  *
- * Both histograms are cyclical — midnight follows 11pm, Monday follows Sunday —
+ * Both histograms are cyclical - midnight follows 11pm, Monday follows Sunday -
  * so the window wraps rather than truncating at the ends.
  */
 function RhythmTooltip({
@@ -103,7 +103,7 @@ function Tick({ x, y, payload, rows }: {
 }
 
 /**
- * One histogram — hours of the day, or days of the week.
+ * One histogram - hours of the day, or days of the week.
  *
  * Scaled to the tallest bar rather than to the total, so the shape of the habit
  * is what shows. Empty buckets keep their slot and draw a hairline: a Wednesday
@@ -147,7 +147,7 @@ export function RhythmChart({
           cursor={{ radius: 3 }}
           /*
            * Recharts animates the wrapper's transform, so a tooltip opening
-           * for the first time slides in from the chart's top-left corner —
+           * for the first time slides in from the chart's top-left corner -
            * a shape crossing the card at speed for no reason. Off, it simply
            * appears where it belongs and fades up, and afterwards it tracks
            * the pointer exactly rather than trailing it.

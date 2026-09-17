@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 10_account_erasure.sql
+--  Radius - 10_account_erasure.sql
 --
 --  Adds gym.delete_my_account(): the user can erase themselves.
 --
@@ -7,7 +7,7 @@
 --  is available to the person who owns the data; this one was missing, and in
 --  most of the world it is not optional.
 --
---  READ THIS BEFORE RUNNING — this is the one file here that grants a privilege
+--  READ THIS BEFORE RUNNING - this is the one file here that grants a privilege
 --  the rest of the project deliberately does without.
 --
 --    * The function is SECURITY DEFINER. It runs as this file's owner (the

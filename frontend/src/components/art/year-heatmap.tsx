@@ -14,7 +14,7 @@ function iso(d: Date) {
  *
  * Same rule as the month dots, so the two views cannot disagree: one place is
  * a wash of its colour, several is a hard-edged split. Busier days are opaquer
- * rather than a different hue — the colours already mean "which place", and
+ * rather than a different hue - the colours already mean "which place", and
  * making them mean intensity too would collide.
  */
 function fill(accents: string[], visits: number): string {
@@ -36,12 +36,12 @@ type Month = { month: number; label: string; weeks: Cell[][] };
  *
  * The grid is built from the calendar rather than from the data: every day of
  * the year gets a square whether or not anything happened, because the empty
- * ones are half the picture. Days after today are drawn fainter — an unlived
+ * ones are half the picture. Days after today are drawn fainter - an unlived
  * Thursday is not a missed one.
  *
  * Weeks are gathered into months so each name is written once, over the block
  * it names, with a gap between blocks. A week that straddles a boundary belongs
- * to the month it starts in — splitting it would break the seven-day columns,
+ * to the month it starts in - splitting it would break the seven-day columns,
  * and the gap lands close enough to read as the turn of the month.
  *
  * Scrolls horizontally on its own rather than squeezing: 53 columns at a
@@ -125,8 +125,8 @@ export function YearHeatmap({
                         <div
                           key={key}
                           title={hit
-                            ? `${key} — ${hit.place_names.join(' · ')}`
-                            : `${key} — nothing`}
+                            ? `${key} - ${hit.place_names.join(' · ')}`
+                            : `${key} - nothing`}
                           className={cn(
                             'size-3 rounded-[3px] transition-colors',
                             !hit && (future

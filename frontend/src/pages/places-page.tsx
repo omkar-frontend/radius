@@ -195,7 +195,7 @@ export function PlacesPage() {
           <CardHeader className="items-center">
             <CardTitle className="font-display text-2xl">Nothing pinned yet</CardTitle>
             <CardDescription className="max-w-sm text-pretty">
-              Stand at your gym's front door, then tap below — we'll drop the pin exactly where you are.
+              Stand at your gym's front door, then tap below - we'll drop the pin exactly where you are.
             </CardDescription>
           </CardHeader>
           <Button size="lg" onClick={openNew}><Crosshair /> Pin where I am</Button>
@@ -476,7 +476,7 @@ function GymDialog({
       <DialogHeader>
         <DialogTitle>{gym ? `Edit ${gym.name}` : 'Pin a new place'}</DialogTitle>
         <DialogDescription>
-          Stand at the spot you'll walk past every time — the front door usually works best.
+          Stand at the spot you'll walk past every time - the front door usually works best.
         </DialogDescription>
       </DialogHeader>
 
@@ -520,7 +520,7 @@ function GymDialog({
         <p className="-mt-2 text-xs text-pretty text-muted-foreground">
           {point
             ? 'Tap the map or drag the pin to move it. The circle is your fence.'
-            : 'Tap the map to drop the pin — or type the coordinates above.'}
+            : 'Tap the map to drop the pin - or type the coordinates above.'}
         </p>
 
         <Button type="button" variant="outline" className="w-full" onClick={useMyLocation} disabled={!fix}>
@@ -570,7 +570,7 @@ function GymDialog({
             {radius <= 5
               ? 'Very strict. Phone GPS is usually only sure to 10–30 m, so this may refuse you even inside the building.'
               : radius <= 30
-                ? 'A good balance — roughly the front of the building.'
+                ? 'A good balance - roughly the front of the building.'
                 : 'Generous. The whole block will count.'}
           </p>
         </div>

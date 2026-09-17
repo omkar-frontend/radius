@@ -6,7 +6,7 @@ const router = Router();
 router.use(requireAuth);
 
 /**
- * GET /api/export — everything this app knows about you, in one file.
+ * GET /api/export - everything this app knows about you, in one file.
  *
  * Read with the caller's own token like every other route, so RLS is what
  * scopes it; there is no privileged path here and no user id to pass.

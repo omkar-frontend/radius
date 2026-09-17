@@ -108,12 +108,12 @@ export function SettingsPage() {
             value={goal} onChange={(e) => setGoal(Number(e.target.value))}
             className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-[var(--primary)]"
           />
-          {/* This slider is the streak rule, not decoration — worth saying,
+          {/* This slider is the streak rule, not decoration - worth saying,
               since the number it produces is what forgives your rest days. */}
           <p className="text-xs text-pretty text-muted-foreground">
             {goal === 7
               ? 'Every day. Your streak breaks the first day you miss.'
-              : `Your streak survives any week you manage ${goal} ${goal === 1 ? 'day' : 'days'} — so ${7 - goal} rest ${7 - goal === 1 ? 'day' : 'days'} a week ${7 - goal === 1 ? 'costs' : 'cost'} you nothing, and you don't have to pick which in advance.`}
+              : `Your streak survives any week you manage ${goal} ${goal === 1 ? 'day' : 'days'} - so ${7 - goal} rest ${7 - goal === 1 ? 'day' : 'days'} a week ${7 - goal === 1 ? 'costs' : 'cost'} you nothing, and you don't have to pick which in advance.`}
           </p>
         </div>
 
@@ -279,7 +279,7 @@ function ReminderCard() {
       <CardHeader>
         <CardTitle className="font-display">Evening nudge</CardTitle>
         <CardDescription className="text-pretty">
-          A notification if the day is still unmarked by the hour you pick — read in your own
+          A notification if the day is still unmarked by the hour you pick - read in your own
           time zone, so it follows you around.
         </CardDescription>
       </CardHeader>
@@ -290,7 +290,7 @@ function ReminderCard() {
           <span>
             On iPhone, notifications only work once this is on your Home Screen. Tap
             <strong> Share</strong>, then <strong>Add to Home Screen</strong>, and open it from
-            there — this setting will be waiting.
+            there - this setting will be waiting.
           </span>
         </div>
       ) : push?.support === 'unsupported' ? (
@@ -313,7 +313,7 @@ function ReminderCard() {
 
           {push?.permission === 'denied' && (
             <p className="text-xs text-pretty text-muted-foreground">
-              Notifications are blocked for this app in your browser settings — the switch cannot
+              Notifications are blocked for this app in your browser settings - the switch cannot
               turn itself back on until you allow them there.
             </p>
           )}
@@ -350,7 +350,7 @@ function sameClock(a: string, b: string) {
     try {
       return new Date().toLocaleString('en-CA', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' });
     } catch {
-      return tz; // unknown zone name — treat it as its own clock
+      return tz; // unknown zone name - treat it as its own clock
     }
   };
   return at(a) === at(b);

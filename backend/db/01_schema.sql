@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 01_schema.sql
+--  Radius - 01_schema.sql
 --  Everything lives in the `gym` schema. `auth` stays Supabase's.
 --  Run order: 01_schema.sql → 02_functions.sql → 03_rls.sql
 --

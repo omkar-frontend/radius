@@ -15,7 +15,7 @@ type Props = {
    * Pinned places still unmarked today.
    *
    * A day can hold one mark per place, so "done" is not the end of the day
-   * unless this is 0 — with badminton still open the orb says so rather than
+   * unless this is 0 - with badminton still open the orb says so rather than
    * waving you off until tomorrow.
    */
   pending?: number;

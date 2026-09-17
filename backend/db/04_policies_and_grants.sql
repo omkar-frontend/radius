@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 04_policies_and_grants.sql
+--  Radius - 04_policies_and_grants.sql
 --
 --  Paste this whole file into the Supabase SQL Editor and press Run.
 --
@@ -258,7 +258,7 @@ alter default privileges in schema gym revoke all on functions from anon, authen
 notify pgrst, 'reload schema';
 
 -- ============================================================================
---  6. Report — read this in the Results pane to confirm what landed.
+--  6. Report - read this in the Results pane to confirm what landed.
 -- ============================================================================
 select
   'schema usage' as what,
@@ -293,7 +293,7 @@ union all
 
 select
   'executable functions',
-  coalesce(string_agg(p.proname, ', ' order by p.proname), '(none — run 02_functions.sql)')
+  coalesce(string_agg(p.proname, ', ' order by p.proname), '(none - run 02_functions.sql)')
 from pg_proc p
 join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'gym'
@@ -321,7 +321,7 @@ union all
 
 select
   'anon can touch',
-  coalesce(string_agg(distinct table_name, ', '), '(nothing — correct)')
+  coalesce(string_agg(distinct table_name, ', '), '(nothing - correct)')
 from information_schema.role_table_grants
 where table_schema = 'gym' and grantee = 'anon'
 

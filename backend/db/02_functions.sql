@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 02_functions.sql   (schema: gym)
+--  Radius - 02_functions.sql   (schema: gym)
 --
 --  Design note: attendance rows are ONLY ever written by gym.check_in(),
 --  which is SECURITY DEFINER. `authenticated` has no INSERT grant and no

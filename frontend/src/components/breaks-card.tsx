@@ -34,8 +34,8 @@ function nights(a: string, b: string) {
 /**
  * Declare time off.
  *
- * Nothing in the data distinguishes a holiday from giving up — two quiet weeks
- * look identical either way — so this is the one thing the app cannot infer and
+ * Nothing in the data distinguishes a holiday from giving up - two quiet weeks
+ * look identical either way - so this is the one thing the app cannot infer and
  * has to be told. Weeks a break covers are skipped by the streak rather than
  * failed, and the evening reminder stays quiet through them.
  */
@@ -68,7 +68,7 @@ export function BreaksCard() {
     setBusy(true);
     try {
       await api.pauses.create({ startsOn: from, endsOn: to, reason });
-      toast.success('Break saved — those weeks won’t count against you 🌙');
+      toast.success('Break saved - those weeks won’t count against you 🌙');
       setOpen(false);
       await load();
     } catch (err) {
@@ -85,7 +85,7 @@ export function BreaksCard() {
       // Deleting a break puts those weeks back in front of the judge, which
       // can shorten a streak. Say so rather than letting the number move on
       // its own.
-      toast('Break removed — those weeks count again.');
+      toast('Break removed - those weeks count again.');
       await load();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not remove that.');
@@ -103,7 +103,7 @@ export function BreaksCard() {
         <CardTitle className="font-display">Breaks</CardTitle>
         <CardDescription>
           Holiday, injury, a bad flu. Tell the app and those weeks are skipped
-          rather than counted against you — your streak picks up where it left off.
+          rather than counted against you - your streak picks up where it left off.
         </CardDescription>
       </CardHeader>
 
@@ -198,7 +198,7 @@ export function BreaksCard() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Both days included — {nights(from, to)}.
+            Both days included - {nights(from, to)}.
           </p>
 
           <div className="flex gap-2">

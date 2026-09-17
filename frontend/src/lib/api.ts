@@ -51,9 +51,9 @@ function cachedTokenIsUsable() {
 
 async function getAccessToken(): Promise<string | null> {
   if (cachedTokenIsUsable()) return cachedToken;
-  // Signed out, and we know it — don't pay for a storage read to confirm.
+  // Signed out, and we know it - don't pay for a storage read to confirm.
   if (sessionResolved && cachedToken === null) return null;
-  // Cold start, or at/near expiry — getSession refreshes it for us.
+  // Cold start, or at/near expiry - getSession refreshes it for us.
   const { data } = await supabase.auth.getSession();
   remember(data.session);
   return cachedToken;
@@ -97,7 +97,7 @@ const qs = (params: Record<string, string | number | undefined>) =>
   ).toString();
 
 export const api = {
-  /** Profile only — auth itself is supabase.auth, straight from the browser. */
+  /** Profile only - auth itself is supabase.auth, straight from the browser. */
   profile: {
     get: () => request<{ user: User; profile: Profile | null }>('/profile'),
     update: (body: Partial<{
@@ -136,7 +136,7 @@ export const api = {
     remove: (id: string) => request<{ ok: true }>(`/gyms/${id}`, { method: 'DELETE' }),
   },
 
-  /** Declared time off — the streak skips these weeks instead of failing them. */
+  /** Declared time off - the streak skips these weeks instead of failing them. */
   pauses: {
     list: () => request<{ pauses: Pause[] }>('/pauses'),
     create: (body: { startsOn: string; endsOn: string; reason?: PauseReason; note?: string | null }) =>
@@ -151,7 +151,7 @@ export const api = {
       latitude: number; longitude: number; accuracy?: number;
       gymId?: string; note?: string; mood?: Mood;
     }) => request<CheckInResult>('/attendance/check-in', { method: 'POST', body: JSON.stringify(body) }),
-    /** One row per VISIT — a two-place day spends two of `limit`. */
+    /** One row per VISIT - a two-place day spends two of `limit`. */
     list: (params: { from?: string; to?: string; limit?: number } = {}) =>
       request<{ attendance: AttendanceRow[] }>('/attendance' + qs(params)),
     /** The places already marked today, oldest first. */

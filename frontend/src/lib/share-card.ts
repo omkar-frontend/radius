@@ -7,7 +7,7 @@ import type { Accent, CalendarDay } from '@/lib/types';
  * looked at outside the app, usually on someone else's screen, and "it came out
  * dark because my phone was in dark mode" is a bug report rather than a
  * feature. These are the light-theme tokens from index.css converted to sRGB
- * once, here, so canvas never has to parse oklch — support for that is recent
+ * once, here, so canvas never has to parse oklch - support for that is recent
  * enough that a silent fallback to black is a real outcome on older phones.
  */
 const C = {
@@ -35,7 +35,7 @@ const ACCENT_HEX: Record<Accent, string> = {
 const STAGES = ['🌱', '🌿', '🪴', '🌾', '🌻'];
 
 const W = 1080;
-const H = 1350;   // 4:5 — the tallest a feed will show without cropping.
+const H = 1350;   // 4:5 - the tallest a feed will show without cropping.
 
 export type ShareCard = {
   displayName: string;

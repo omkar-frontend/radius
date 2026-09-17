@@ -29,7 +29,7 @@ const coords = z.object({
   lng: z.coerce.number().min(-180).max(180),
 });
 
-/** GET /api/gyms — all of my saved places. */
+/** GET /api/gyms - all of my saved places. */
 router.get('/', asyncRoute(async (req, res) => {
   const { data, error } = await req.db.from('gyms').select(COLUMNS).order('created_at', { ascending: true });
   const failure = fromSupabase(error);
@@ -37,7 +37,7 @@ router.get('/', asyncRoute(async (req, res) => {
   res.json({ gyms: data });
 }));
 
-/** GET /api/gyms/nearby?lat=&lng= — same list, with live distances. */
+/** GET /api/gyms/nearby?lat=&lng= - same list, with live distances. */
 router.get('/nearby', validate(coords, 'query'), asyncRoute(async (req, res) => {
   const { lat, lng } = req.validatedQuery;
   const { data, error } = await req.db.rpc('nearby_gyms', { p_lat: lat, p_lon: lng });
@@ -47,7 +47,7 @@ router.get('/nearby', validate(coords, 'query'), asyncRoute(async (req, res) => 
 }));
 
 /**
- * GET /api/gyms/stats — how much each place has actually been used.
+ * GET /api/gyms/stats - how much each place has actually been used.
  *
  * Declared above POST and below the other GETs purely for reading order; there
  * is no GET /:id for `stats` to be mistaken for.
@@ -59,7 +59,7 @@ router.get('/stats', asyncRoute(async (req, res) => {
   res.json({ places: data ?? [] });
 }));
 
-/** POST /api/gyms — pin a new place. */
+/** POST /api/gyms - pin a new place. */
 router.post('/', validate(gymBody), asyncRoute(async (req, res) => {
   const { name, address, latitude: lat, longitude: lng, radiusMeters, accent } = req.body;
 
@@ -106,7 +106,7 @@ router.patch('/:id', validate(gymPatch), asyncRoute(async (req, res) => {
   res.json({ gym: data });
 }));
 
-/** DELETE /api/gyms/:id — takes its attendance history with it (ON DELETE CASCADE). */
+/** DELETE /api/gyms/:id - takes its attendance history with it (ON DELETE CASCADE). */
 router.delete('/:id', asyncRoute(async (req, res) => {
   const { data, error } = await req.db
     .from('gyms').delete().eq('id', req.params.id).select('id').maybeSingle();

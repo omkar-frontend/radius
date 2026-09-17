@@ -54,7 +54,7 @@ export function download(filename: string, contents: string, type: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** `radius-2026-09-12` — sortable, and obvious a year later. */
+/** `radius-2026-09-12` - sortable, and obvious a year later. */
 export function exportName(suffix: string) {
   return `radius-${new Date().toLocaleDateString('en-CA')}.${suffix}`;
 }

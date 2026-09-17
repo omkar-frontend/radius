@@ -60,7 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // The profile row is minted by a database trigger at sign-up, so it is
-  // already there — we just read it once per signed-in user.
+  // already there - we just read it once per signed-in user.
   React.useEffect(() => {
     if (!userId) {
       setProfile(null);

@@ -58,7 +58,7 @@ function requestedTimezone(req) {
 }
 
 /**
- * GET /api/profile — get-or-create.
+ * GET /api/profile - get-or-create.
  *
  * A signed-in user with no profile row is not made to fill in an onboarding
  * form. Everything the row needs is already known: the id and email come from
@@ -146,7 +146,7 @@ router.patch('/', validate(profilePatch), asyncRoute(async (req, res) => {
 }));
 
 /**
- * DELETE /api/profile — erase the account and everything in it.
+ * DELETE /api/profile - erase the account and everything in it.
  *
  * The work is done by gym.delete_my_account(), a SECURITY DEFINER function that
  * takes no arguments and only ever deletes auth.uid()'s own row. This route is

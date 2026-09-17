@@ -16,7 +16,7 @@ const router = Router();
 router.use(requireAuth);
 
 /**
- * GET /api/push/key — the VAPID public key.
+ * GET /api/push/key - the VAPID public key.
  *
  * Public by nature: it is handed to the push service in every subscription.
  * The private half stays with the sender job and never comes near this app.
@@ -67,7 +67,7 @@ router.post('/subscribe', validate(subscription), asyncRoute(async (req, res) =>
 
 const unsubscribe = z.object({ endpoint: z.string().url().max(2000) });
 
-/** DELETE /api/push/subscribe — this device stops being nudged. */
+/** DELETE /api/push/subscribe - this device stops being nudged. */
 router.delete('/subscribe', validate(unsubscribe), asyncRoute(async (req, res) => {
   const { error } = await req.db
     .from('push_subscriptions')

@@ -1,10 +1,10 @@
 -- ============================================================================
---  Radius — 09_year_and_rhythm.sql
+--  Radius - 09_year_and_rhythm.sql
 --
 --  Two read-only functions behind the new Year screen:
 --
---    gym.attendance_year(year)  — every lit-up day of a year, for the heatmap.
---    gym.attendance_rhythm()    — when you go: by hour, and by weekday.
+--    gym.attendance_year(year)  - every lit-up day of a year, for the heatmap.
+--    gym.attendance_rhythm()    - when you go: by hour, and by weekday.
 --
 --  Why: checked_in_at has been stored since the first check-in and nothing has
 --  ever read it. "You are a 7am person" is sitting in the table already.

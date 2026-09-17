@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 00_all_in_one.sql
+--  Radius - 00_all_in_one.sql
 --
 --  Everything, in the right order, in one paste. Generated from
 --  01_schema.sql + 02_functions.sql + 03_rls.sql -- edit those, not this.
@@ -25,7 +25,7 @@
 -- ####################################################################
 
 -- ============================================================================
---  Radius — 01_schema.sql
+--  Radius - 01_schema.sql
 --  Everything lives in the `gym` schema. `auth` stays Supabase's.
 --  Run order: 01_schema.sql → 02_functions.sql → 03_rls.sql
 --
@@ -340,7 +340,7 @@ on conflict (id) do nothing;
 -- ####################################################################
 
 -- ============================================================================
---  Radius — 02_functions.sql   (schema: gym)
+--  Radius - 02_functions.sql   (schema: gym)
 --
 --  Design note: attendance rows are ONLY ever written by gym.check_in(),
 --  which is SECURITY DEFINER. `authenticated` has no INSERT grant and no
@@ -1169,7 +1169,7 @@ $do$;
 -- ####################################################################
 
 -- ============================================================================
---  Radius — 03_rls.sql   (schema: gym)
+--  Radius - 03_rls.sql   (schema: gym)
 --  Privileges (GRANT) + Row Level Security (POLICY).
 --
 --  Two independent gates, both of which must pass:

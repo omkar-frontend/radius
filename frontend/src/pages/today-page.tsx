@@ -41,7 +41,7 @@ export function TodayPage() {
   const [stats, setStats] = React.useState<Stats | null>(null);
   const [calendar, setCalendar] = React.useState<CalendarDay[]>([]);
   // Which places today already holds. A day can hold one per place, so this is
-  // a list rather than a boolean — it is what turns the orb from "done" back
+  // a list rather than a boolean - it is what turns the orb from "done" back
   // to "ready" when you walk into the second place of the day.
   const [visits, setVisits] = React.useState<TodayVisit[]>([]);
   const [busy, setBusy] = React.useState(false);
@@ -79,7 +79,7 @@ export function TodayPage() {
    * Every active place, nearest first, tagged with whether it is already done.
    *
    * The live distance is computed right here in the browser with the same
-   * formula the database uses — it keeps the ring smooth without hammering the
+   * formula the database uses - it keeps the ring smooth without hammering the
    * API. The server still recomputes it on check-in; that verdict is final.
    */
   const scored = React.useMemo(() => {
@@ -95,7 +95,7 @@ export function TodayPage() {
 
   /**
    * The place the orb is aiming at: the nearest one still unmarked, in range or
-   * not. Deliberately NOT simply the nearest place — standing at badminton in
+   * not. Deliberately NOT simply the nearest place - standing at badminton in
    * the evening should offer badminton, even if this morning's gym happens to
    * be a few metres closer.
    */
@@ -112,7 +112,7 @@ export function TodayPage() {
     ? 'busy'
     : !gyms ? 'locating'
     : activeGyms.length === 0 ? 'no-gyms'
-    // Every place done is the only remaining unconditional "done" — being done
+    // Every place done is the only remaining unconditional "done" - being done
     // at one place says nothing about the others.
     : allDone ? 'done'
     : geoError ? 'blocked'
@@ -146,7 +146,7 @@ export function TodayPage() {
         window.setTimeout(() => setCelebrate(false), 3200);
         toast.success(
           result.visits_today > 1
-            ? `${ordinal(result.visits_today)} place today — ${result.gym_name} 🌻`
+            ? `${ordinal(result.visits_today)} place today - ${result.gym_name} 🌻`
             : `Marked at ${result.gym_name} 🌻`,
           {
             description: result.places_remaining > 0
@@ -280,7 +280,7 @@ export function TodayPage() {
           {stats ? (
             <>
               {/* Every tile counts DAYS, and adds "· N visits" only when the
-                  two numbers actually differ — so a one-place user never sees
+                  two numbers actually differ - so a one-place user never sees
                   the same number written twice. */}
               <Stat
                 icon={<Flame className="size-4" />}
@@ -360,7 +360,7 @@ export function TodayPage() {
  * Where this week stands against the goal.
  *
  * The streak is shown in days but judged a week at a time, and that rule is
- * invisible unless the app says it out loud — otherwise "current streak: 12"
+ * invisible unless the app says it out loud - otherwise "current streak: 12"
  * gives you no idea whether skipping today costs anything. Seven pips, one per
  * weekday, filled as far as you have got.
  */
@@ -368,7 +368,7 @@ function WeekBar({ stats }: { stats: Stats }) {
   if (stats.paused_today) {
     return (
       <p className="flex items-center gap-2 rounded-full bg-sage/25 px-4 py-1.5 text-xs font-bold">
-        🌙 You’re on a break — this week doesn’t count. Your streak is safe.
+        🌙 You’re on a break - this week doesn’t count. Your streak is safe.
       </p>
     );
   }
@@ -397,8 +397,8 @@ function WeekBar({ stats }: { stats: Stats }) {
       <p className="text-xs font-bold text-muted-foreground">
         {safe
           ? done > goal
-            ? `${done} days this week — ${done - goal} past your goal 🌻`
-            : `${done} of ${goal} this week — this week is safe 🌻`
+            ? `${done} days this week - ${done - goal} past your goal 🌻`
+            : `${done} of ${goal} this week - this week is safe 🌻`
           : `${done} of ${goal} this week · ${left} to go`}
       </p>
     </div>
@@ -422,7 +422,7 @@ function ordinal(n: number) {
 /**
  * One pill per pinned place, showing where the day stands.
  *
- * Only rendered when there is more than one place — with a single gym it would
+ * Only rendered when there is more than one place - with a single gym it would
  * just repeat what the orb already says.
  *
  * `scored` is empty until the first GPS fix arrives, so the pills fall back to

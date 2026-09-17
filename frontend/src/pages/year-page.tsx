@@ -33,7 +33,7 @@ function shortHour(h: number) {
 /**
  * The sentence the histogram is there to support.
  *
- * Only said once there is enough to say it about — a "you are a 7am person"
+ * Only said once there is enough to say it about - a "you are a 7am person"
  * drawn from four visits is the app inventing a personality for you.
  */
 function rhythmLine(r: Rhythm): string | null {
@@ -47,7 +47,7 @@ function rhythmLine(r: Rhythm): string | null {
     h < 18 ? 'an afternoon' :
     h < 21 ? 'an evening' : 'a night';
   const day = r.typical_weekday != null ? DOW[r.typical_weekday - 1] : null;
-  return `You're ${when} person — usually ${hourLabel(h)}${day ? `, most often on ${day}` : ''}.`;
+  return `You're ${when} person - usually ${hourLabel(h)}${day ? `, most often on ${day}` : ''}.`;
 }
 
 export function YearPage() {
@@ -56,7 +56,7 @@ export function YearPage() {
   /*
    * The year travels WITH its data rather than beside it. Holding the days
    * alone would mean clearing them to null on every year change to get the
-   * skeleton back — a second render pass, and a window in which last year's
+   * skeleton back - a second render pass, and a window in which last year's
    * squares are on screen under this year's heading.
    */
   const [loaded, setLoaded] = React.useState<{ year: number; days: YearDay[] } | null>(null);

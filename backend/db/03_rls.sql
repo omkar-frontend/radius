@@ -1,5 +1,5 @@
 -- ============================================================================
---  Radius — 03_rls.sql   (schema: gym)
+--  Radius - 03_rls.sql   (schema: gym)
 --  Privileges (GRANT) + Row Level Security (POLICY).
 --
 --  Two independent gates, both of which must pass:

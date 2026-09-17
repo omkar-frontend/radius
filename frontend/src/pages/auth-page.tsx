@@ -81,7 +81,7 @@ export function AuthPage() {
           </h1>
           <p className="mx-auto max-w-sm text-pretty text-base text-muted-foreground md:mx-0">
             Walk through the door and your day is marked. No forms, no photos,
-            no streak police — just your location quietly saying <em>you were here</em>.
+            no streak police - just your location quietly saying <em>you were here</em>.
           </p>
           <div className="flex flex-wrap justify-center gap-2 md:justify-start">
             {['pin your gym', 'walk in', 'a flower opens'].map((step, i) => (
