@@ -155,6 +155,22 @@ router.get('/rhythm', asyncRoute(async (req, res) => {
   res.json({ rhythm: data });
 }));
 
+/** GET /api/attendance/mood - how you felt, by time of day and by place. */
+router.get('/mood', asyncRoute(async (req, res) => {
+  const { data, error } = await req.db.rpc('attendance_mood');
+  const failure = fromSupabase(error);
+  if (failure) throw failure;
+  res.json({ mood: data });
+}));
+
+/** GET /api/attendance/gaps - longest run, longest gap, comebacks. */
+router.get('/gaps', asyncRoute(async (req, res) => {
+  const { data, error } = await req.db.rpc('attendance_gaps');
+  const failure = fromSupabase(error);
+  if (failure) throw failure;
+  res.json({ gaps: data });
+}));
+
 const notePatch = z.object({
   note: z.string().trim().max(280).nullable().optional(),
   mood: z.enum(['great', 'good', 'okay', 'tired']).nullable().optional(),

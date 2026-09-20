@@ -79,8 +79,16 @@ it is idempotent, so it doubles as the upgrade path.
 > declared time off and the weekly streak rule, and
 > `08_place_stats.sql` adds the per-place counts behind the Places screen,
 > `09_year_and_rhythm.sql` adds the year heatmap and the time-of-day histograms,
-> and `10_account_erasure.sql` adds account deletion. Each one: run the file,
-> then re-run `04_policies_and_grants.sql` so the new functions are granted.
+> `10_account_erasure.sql` adds account deletion, and
+> `11_mood_and_gaps.sql` adds the mood breakdown and the runs-and-gaps figures.
+> Each one: run the file, then re-run `04_policies_and_grants.sql` so the new
+> functions are granted.
+>
+> `12_smart_nudge.sql` and `13_nudge_kinds.sql` are the exception: they only
+> touch functions granted to `service_role` rather than `authenticated`, so 04
+> has nothing to say about them. Run the file and you are done - though 13 also
+> wants the backend redeployed, because it is the sender that calls the new
+> `due_nudges()`.
 >
 > **`10_account_erasure.sql` is the one to read before running.** It is the only
 > place in this project that grants a privilege beyond RLS: a `SECURITY DEFINER`

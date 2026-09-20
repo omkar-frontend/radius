@@ -1,6 +1,6 @@
 import type {
-  AttendanceRow, CalendarDay, CheckInResult, ExportBundle, Gym, Mood, NearbyGym, Pause,
-  PauseReason, PlaceStats, Profile, Rhythm, Stats, TodayVisit, User, YearDay,
+  AttendanceRow, CalendarDay, CheckInResult, ExportBundle, Gaps, Gym, Mood, MoodStats,
+  NearbyGym, Pause, PauseReason, PlaceStats, Profile, Rhythm, Stats, TodayVisit, User, YearDay,
 } from '@/lib/types';
 import { supabase } from '@/lib/supabase';
 
@@ -162,6 +162,8 @@ export const api = {
       request<{ days: CalendarDay[] }>('/attendance/calendar' + qs({ year, month })),
     year: (year: number) => request<{ days: YearDay[] }>('/attendance/year' + qs({ year })),
     rhythm: () => request<{ rhythm: Rhythm }>('/attendance/rhythm'),
+    mood: () => request<{ mood: MoodStats }>('/attendance/mood'),
+    gaps: () => request<{ gaps: Gaps }>('/attendance/gaps'),
     amend: (id: string, body: { note?: string | null; mood?: Mood | null }) =>
       request<{ attendance: { id: string } }>(`/attendance/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   },

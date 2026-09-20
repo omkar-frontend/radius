@@ -111,6 +111,68 @@ export type Rhythm = {
   latest_hour: number | null;
 };
 
+/** Counts for all four moods, always -- a missing key would restack the bars. */
+export type MoodCounts = Record<Mood, number>;
+
+/**
+ * One slice of the mood cut, by time of day or by place.
+ *
+ * `visits` and `recorded` are deliberately separate: mood is optional, so most
+ * visits carry none, and a bar drawn from 3 moods out of 90 visits would be a
+ * confident lie. The screen decides when there is enough to say something.
+ */
+export type MoodSlice = {
+  visits: number;
+  recorded: number;
+  /** Mood average, 0 (tired) to 3 (great). Null until something is recorded. */
+  score: number | null;
+  by_mood: MoodCounts;
+};
+
+export type MoodBand = MoodSlice & {
+  band: string;
+  label: string;
+  /** Half-open, in the profile's own timezone. `night` wraps midnight. */
+  from_hour: number;
+  to_hour: number;
+};
+
+export type MoodPlace = MoodSlice & {
+  gym_id: string;
+  name: string;
+  accent: string;
+};
+
+/** As handed back by `GET /api/attendance/mood`. */
+export type MoodStats = {
+  visits: number;
+  recorded: number;
+  unrecorded: number;
+  typical_mood: Mood | null;
+  by_mood: { mood: Mood; visits: number }[];
+  by_band: MoodBand[];
+  by_place: MoodPlace[];
+};
+
+/** An unbroken run of days, or an unbroken absence. Dates are inclusive. */
+export type Span = { days: number; from: string; to: string };
+
+/** As handed back by `GET /api/attendance/gaps`. */
+export type Gaps = {
+  first_visit: string | null;
+  last_visit: string | null;
+  days_marked: number | null;
+  /** First visit to today, inclusive -- the window the other numbers live in. */
+  days_tracked: number | null;
+  /** Days since the last mark. 0 on a day already marked. */
+  current_gap: number | null;
+  /** Closed absences of a week or more: times you stopped and started again. */
+  comebacks: number;
+  longest_run: Span | null;
+  /** Only absences you came back from -- an open one is `current_gap`. */
+  longest_gap: Span | null;
+};
+
 /** Everything the app holds about you, as handed back by `GET /api/export`. */
 export type ExportBundle = {
   exported_at: string;

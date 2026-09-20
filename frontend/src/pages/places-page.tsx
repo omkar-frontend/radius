@@ -315,6 +315,32 @@ function hourLabel(h: number) {
 }
 
 /**
+ * Long enough to mean something. Three weeks survives a holiday and a bad
+ * fortnight without accusing anyone of anything.
+ */
+const QUIET_AFTER_DAYS = 21;
+
+/**
+ * Has this place quietly fallen off?
+ *
+ * A resting place is excluded: that one is deliberate, it already wears a
+ * `resting` badge, and telling someone a place they switched off is switched
+ * off is the kind of nagging this app exists to avoid.
+ */
+function drifted(used: PlaceStats): boolean {
+  return used.is_active && used.visits > 0 && (used.days_since ?? 0) >= QUIET_AFTER_DAYS;
+}
+
+/** Coarse and picturable: "3 weeks", "5 months". Never "134 days". */
+function coarse(days: number): string {
+  if (days < 60) return `${Math.round(days / 7)} weeks`;
+  const months = Math.round(days / 30.44);
+  if (months < 24) return `${months} months`;
+  const years = Math.round(months / 12);
+  return `${years} years`;
+}
+
+/**
  * The one-line history of a place: when you were last here, and how often.
  *
  * Recent visits are said in days because that is how you think about them
@@ -327,6 +353,12 @@ function lastSeen(used: PlaceStats): string {
   if (days === 0) return 'Here today';
   if (days === 1) return 'Yesterday';
   if (days != null && days < 7) return `${days} days ago`;
+
+  // A place that has drifted says how LONG rather than when. "Quiet for 5
+  // months" is the thing you were going to work out anyway, and by the same
+  // logic that turns 47 days into a date, it should not be arithmetic.
+  if (drifted(used)) return `Quiet for ${coarse(days!)}`;
+
   // Noon keeps the date on the right side of midnight in every timezone.
   const when = new Date(`${used.last_visit}T12:00:00`);
   const sameYear = when.getFullYear() === new Date().getFullYear();
@@ -383,7 +415,10 @@ function PlaceUsage({
         />
       </div>
 
-      <p className="text-xs font-semibold text-muted-foreground">
+      <p className={cn(
+        'text-xs font-semibold',
+        used && drifted(used) ? 'text-foreground/75' : 'text-muted-foreground',
+      )}>
         {used ? lastSeen(used) : 'Not visited yet'}
         {/* One or two visits do not establish a habit; saying "usually" off a
             single data point would be the app making something up. */}

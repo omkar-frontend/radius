@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { BellRing, Loader2, Share } from 'lucide-react';
+import { BellRing, ChevronDown, Loader2, Share } from 'lucide-react';
 import { toast } from 'sonner';
 import { BreaksCard } from '@/components/breaks-card';
 import { DataCard } from '@/components/data-card';
@@ -181,10 +181,31 @@ export function SettingsPage() {
 
 /* -------------------------------------------------------------------------- */
 
-const HOURS = Array.from({ length: 24 }, (_, h) => h);
+/*
+ * Grouped rather than a flat 0-23, because a native menu twenty-four rows long
+ * is a scroll with no landmarks in it. The parts of day give the thumb
+ * somewhere to aim, and put the hours anyone actually picks next to a heading
+ * that says so. Night runs past midnight into the small hours on purpose -
+ * 1 AM belongs to the night you are still in, not the morning after.
+ */
+const HOUR_GROUPS: { label: string; hours: number[] }[] = [
+  { label: 'Evening', hours: [17, 18, 19, 20, 21] },
+  { label: 'Night', hours: [22, 23, 0, 1, 2, 3, 4] },
+  { label: 'Morning', hours: [5, 6, 7, 8, 9, 10, 11] },
+  { label: 'Afternoon', hours: [12, 13, 14, 15, 16] },
+];
 
+/**
+ * "8:00 PM" - spelled out, not handed to `toLocaleTimeString`.
+ *
+ * The locale version is right for prose you only read (see year-page), but this
+ * is a control you set, and the 24-hour locales render it as a bare "20": legible
+ * once you know, a beat of arithmetic every time you do not. The AM/PM is the
+ * whole point of the label here, so it is never optional. The `:00` is there so
+ * an hour reads as a time of day rather than a number in a list.
+ */
 function hourLabel(h: number) {
-  return new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
+  return `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 /**
@@ -322,21 +343,53 @@ function ReminderCard() {
             <Label htmlFor="reminder-hour" className="text-sm font-semibold">At</Label>
             <span className="flex shrink-0 items-center gap-2">
               {pending === 'hour' && <Saving />}
-              <select
-                id="reminder-hour"
-                value={hour}
-                disabled={busy}
-                onChange={(e) => void setHour(Number(e.target.value))}
-                className="h-10 rounded-xl border border-border bg-card px-3 text-sm font-semibold disabled:opacity-60"
-              >
-                {HOURS.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
-              </select>
+              {/* `relative` so the chevron below can be parked against the right
+                  edge. The width is fixed rather than fit-to-content: browsers
+                  disagree about whether a select sizes to its widest option or
+                  its current one, and either way the row would twitch every time
+                  the hour changed width ("9:00 PM" -> "12:00 AM"). */}
+              <span className="relative shrink-0">
+                <select
+                  id="reminder-hour"
+                  value={hour}
+                  disabled={busy}
+                  onChange={(e) => void setHour(Number(e.target.value))}
+                  className={cn(
+                    // `appearance-none` drops the platform's own arrow - on macOS a
+                    // cramped blue tab hard against the edge - and `pr-10` reserves
+                    // the lane the chevron sits in. The rest is Input's own shape,
+                    // since this is a field on the same card and reads as one.
+                    'h-10 w-[8.5rem] cursor-pointer appearance-none rounded-2xl border-2 border-input',
+                    'bg-card/70 py-2 pr-10 pl-4 text-sm font-semibold shadow-sm',
+                    'outline-none transition-[color,box-shadow,border-color] hover:border-ring/50',
+                    'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/35',
+                    'disabled:cursor-not-allowed disabled:opacity-60',
+                  )}
+                >
+                  {HOUR_GROUPS.map((g) => (
+                    <optgroup key={g.label} label={g.label}>
+                      {g.hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+                {/* Purely decorative, and `pointer-events-none` keeps it that
+                    way: a click that lands on the chevron still opens the menu
+                    underneath it. */}
+                <ChevronDown
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+              </span>
             </span>
           </div>
 
+          {/* Said out loud because a nudge that does not arrive on a Sunday is
+              indistinguishable from a broken one. See 12_smart_nudge.sql and
+              13_nudge_kinds.sql. */}
           <p className="text-xs text-pretty text-muted-foreground">
-            Only devices you have switched on get nudged, and nothing is sent on a day you have
-            already marked.
+            At most one a day, on the devices you have switched on. Nothing is sent on a day you
+            have already marked, on a break, or on a weekday you have never trained on - except a
+            Monday summary of last week, and a heads up the day before a break ends.
           </p>
         </>
       )}

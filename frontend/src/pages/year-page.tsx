@@ -2,6 +2,7 @@ import * as React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { YearHeatmap } from '@/components/art/year-heatmap';
+import { GapsCard } from '@/components/gaps-card';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -9,11 +10,17 @@ import { api, ApiError } from '@/lib/api';
 import type { Rhythm, YearDay } from '@/lib/types';
 
 /**
- * Recharts is ~330 kB and these two histograms are the only place it is used,
- * so it is fetched when someone opens their year rather than on first paint.
+ * Recharts is ~330 kB and this screen is the only place it is used, so both
+ * chart-bearing pieces are fetched when someone opens their year rather than
+ * on first paint. They share one chunk -- importing either eagerly would pull
+ * the whole library back into the entry bundle.
  */
 const RhythmChart = React.lazy(() =>
   import('@/components/art/rhythm-chart').then((m) => ({ default: m.RhythmChart })),
+);
+
+const MoodCard = React.lazy(() =>
+  import('@/components/mood-card').then((m) => ({ default: m.MoodCard })),
 );
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -144,6 +151,8 @@ export function YearPage() {
           : <YearHeatmap year={year} days={days} />}
       </Card>
 
+      <GapsCard />
+
       <Card className="animate-rise" style={{ animationDelay: '0.05s' }}>
         <CardHeader>
           <CardTitle className="font-display">Time of day</CardTitle>
@@ -193,6 +202,10 @@ export function YearPage() {
           </React.Suspense>
         )}
       </Card>
+
+      <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+        <MoodCard />
+      </React.Suspense>
     </div>
   );
 }

@@ -90,6 +90,10 @@ grant select, insert, update, delete on gym.push_subscriptions to authenticated;
 --
 --    "Due" means: reminders on, it is their chosen hour in their own timezone,
 --    they have not marked today, and they have at least one device to reach.
+--
+--    SUPERSEDED by 12_smart_nudge.sql, which adds one more condition: not on a
+--    weekday you have never trained on. Run that file too -- this body is kept
+--    as the original only so this file still stands up on its own.
 -- ----------------------------------------------------------------------------
 create or replace function gym.due_reminders()
 returns table (

@@ -114,6 +114,8 @@ declare
     'place_stats',
     'attendance_year',
     'attendance_rhythm',
+    'attendance_mood',
+    'attendance_gaps',
     'delete_my_account',
     'user_local_date',
     'haversine_meters'

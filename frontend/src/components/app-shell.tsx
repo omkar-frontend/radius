@@ -33,15 +33,15 @@ export function AppShell() {
       <BlobField />
 
       <header className="sticky top-0 z-40 px-4 pt-4">
-        <div className="card-soft mx-auto flex max-w-5xl items-center gap-3 rounded-full px-3 py-2">
-          <NavLink to="/" className="flex shrink-0 items-center gap-2 pl-2 pr-1">
+        <div className="card-soft mx-auto flex max-w-5xl items-center gap-2 rounded-full px-2 py-2 sm:gap-3 sm:px-3">
+          <NavLink to="/" className="flex shrink-0 items-center gap-2 pr-0 pl-1 sm:pr-1 sm:pl-2">
             <span className="animate-sway text-xl leading-none select-none">🌻</span>
             <span className="font-display hidden text-lg font-semibold tracking-tight sm:block">
               ra<span className="text-primary">dius</span>
             </span>
           </NavLink>
 
-          <nav className="mx-auto flex items-center gap-1 rounded-full bg-muted/60 p-1">
+          <nav className="bg-muted/60 mx-auto flex items-center gap-0.5 rounded-full p-0.5 sm:gap-1 sm:p-1">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
@@ -49,20 +49,26 @@ export function AppShell() {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold transition-all',
+                    'flex items-center justify-center gap-1.5 rounded-full font-bold transition-all',
+                    // Without its label a nav item is just an icon, and a squat
+                    // pill around one reads as smaller than the round buttons
+                    // beside it. On phones it becomes a circle of its own, the
+                    // same shape and weight as those; the label and the wider
+                    // pill come back as soon as there is room for them.
+                    'size-9 sm:size-auto sm:px-3.5 sm:py-1.5 sm:text-sm',
                     isActive
                       ? 'bg-card text-foreground shadow-sm'
                       : 'text-muted-foreground hover:text-foreground',
                   )
                 }
               >
-                <Icon className="size-4" />
+                <Icon className="size-[1.15rem] sm:size-4" />
                 <span className="hidden sm:inline">{label}</span>
               </NavLink>
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
