@@ -35,7 +35,7 @@ function greeting(hour: number) {
 
 export function TodayPage() {
   const { profile } = useAuth();
-  const { fix, error: geoError, loading: geoLoading, settling, retry } = useGeolocation(true);
+  const { fix, error: geoError, denied, loading: geoLoading, settling, retry, confirm } = useGeolocation(true);
 
   const [gyms, setGyms] = React.useState<Gym[] | null>(null);
   const [stats, setStats] = React.useState<Stats | null>(null);
@@ -44,7 +44,7 @@ export function TodayPage() {
   // a list rather than a boolean - it is what turns the orb from "done" back
   // to "ready" when you walk into the second place of the day.
   const [visits, setVisits] = React.useState<TodayVisit[]>([]);
-  const [busy, setBusy] = React.useState(false);
+  const [busy, setBusy] = React.useState<'confirming' | 'marking' | null>(null);
   const [celebrate, setCelebrate] = React.useState(false);
   const [sharing, setSharing] = React.useState(false);
 
@@ -108,14 +108,15 @@ export function TodayPage() {
   const allDone = activeGyms.length > 0 && scored.length > 0 && scored.every((c) => c.done);
   const readyNow = !!target && target.distance <= target.gym.radius_meters;
 
-  const orbState: OrbState = busy
-    ? 'busy'
+  const orbState: OrbState = busy === 'confirming'
+    ? 'confirming'
+    : busy ? 'busy'
     : !gyms ? 'locating'
     : activeGyms.length === 0 ? 'no-gyms'
     // Every place done is the only remaining unconditional "done" - being done
     // at one place says nothing about the others.
     : allDone ? 'done'
-    : geoError ? 'blocked'
+    : geoError ? (denied ? 'blocked' : 'lost')
     // `settling` keeps the first coarse fix from announcing that you are far
     // away, or letting you tap while the reading is still swinging about.
     : !fix || geoLoading || settling ? 'locating'
@@ -129,12 +130,30 @@ export function TodayPage() {
 
   const handleCheckIn = async () => {
     if (!fix || busy || !target) return;
-    setBusy(true);
+    setBusy('confirming');
     try {
+      const here = await confirm();
+      if (!here) {
+        toast.error('Couldn’t confirm where you are, try again.');
+        return;
+      }
+
+      // A fresh reading can say you have left since the orb said you were here.
+      const away = haversineMeters(
+        here.latitude, here.longitude, target.gym.latitude, target.gym.longitude,
+      );
+      if (away > target.gym.radius_meters) {
+        toast.error(`Still ${formatDistance(away)} away`, {
+          description: `${target.gym.name} counts within ${formatDistance(target.gym.radius_meters)}.`,
+        });
+        return;
+      }
+
+      setBusy('marking');
       const result = await api.attendance.checkIn({
-        latitude: fix.latitude,
-        longitude: fix.longitude,
-        accuracy: Math.round(fix.accuracy),
+        latitude: here.latitude,
+        longitude: here.longitude,
+        accuracy: Math.round(here.accuracy),
         // Name the place rather than letting the server pick again. The screen
         // has already promised one, and a GPS reading that drifts between the
         // render and the tap must not quietly mark a different place.
@@ -168,7 +187,7 @@ export function TodayPage() {
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'The check-in did not go through.');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 

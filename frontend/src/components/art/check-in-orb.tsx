@@ -2,7 +2,7 @@ import { Loader2, MapPinOff, Navigation, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDistance } from '@/hooks/use-geolocation';
 
-export type OrbState = 'locating' | 'blocked' | 'no-gyms' | 'far' | 'ready' | 'done' | 'busy';
+export type OrbState = 'locating' | 'blocked' | 'lost' | 'confirming' | 'no-gyms' | 'far' | 'ready' | 'done' | 'busy';
 
 type Props = {
   state: OrbState;
@@ -48,6 +48,7 @@ export function CheckInOrb({
   const copy: Record<OrbState, { title: string; sub: string }> = {
     locating: { title: 'Finding you…', sub: 'Hold still for a moment' },
     blocked: { title: 'Location is off', sub: 'Turn it on to check in' },
+    lost: { title: 'Can’t find you', sub: 'Try your location again' },
     'no-gyms': { title: 'No places yet', sub: 'Pin your gym first' },
     far: {
       title: distance != null ? formatDistance(distance) : 'Somewhere out there',
@@ -62,6 +63,7 @@ export function CheckInOrb({
       title: "You're here!",
       sub: gymName ? `Tap to mark ${gymName}` : 'Tap to mark today',
     },
+    confirming: { title: 'One second…', sub: 'Checking where you are' },
     busy: { title: 'One second…', sub: 'Marking you present' },
     done: {
       title: 'Marked!',
@@ -157,9 +159,11 @@ function Glyph({ state }: { state: OrbState }) {
   const cls = 'size-7 mb-0.5';
   switch (state) {
     case 'locating':
+    case 'confirming':
     case 'busy':
       return <Loader2 className={cn(cls, 'animate-spin text-muted-foreground')} />;
     case 'blocked':
+    case 'lost':
     case 'no-gyms':
       return <MapPinOff className={cn(cls, 'text-muted-foreground')} />;
     case 'far':

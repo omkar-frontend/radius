@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { asyncRoute, fromSupabase } from '../middleware/error.js';
+import { ApiError, asyncRoute, fromSupabase } from '../middleware/error.js';
 
 /**
  * Profile only. Sign-up, sign-in, sign-out, refresh and password reset all
@@ -146,6 +146,14 @@ router.patch('/', validate(profilePatch), asyncRoute(async (req, res) => {
 }));
 
 /**
+ * Off for now. gym.delete_my_account() removes the auth.users row, and this
+ * Supabase project is shared: that one row is the person's sign-in for every
+ * app on it, not just this one. Turn back on (here and in data-card.tsx) once
+ * the function erases only what belongs to Radius.
+ */
+const ACCOUNT_DELETION_ENABLED = false;
+
+/**
  * DELETE /api/profile - erase the account and everything in it.
  *
  * The work is done by gym.delete_my_account(), a SECURITY DEFINER function that
@@ -157,6 +165,10 @@ router.patch('/', validate(profilePatch), asyncRoute(async (req, res) => {
  * so the client must sign out on a 200. There is nothing to sign back into.
  */
 router.delete('/', asyncRoute(async (req, res) => {
+  if (!ACCOUNT_DELETION_ENABLED) {
+    throw new ApiError(403, 'Deleting your account is switched off for now.');
+  }
+
   const { data, error } = await req.db.rpc('delete_my_account');
   const failure = fromSupabase(error);
   if (failure) throw failure;

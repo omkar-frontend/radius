@@ -74,6 +74,9 @@ export function DataCard() {
 
 const CONFIRM = 'delete';
 
+/** Off for now; the API refuses it too. The reason is in profile.routes.js. */
+const ACCOUNT_DELETION_ENABLED: boolean = false;
+
 /**
  * Leaving.
  *
@@ -119,15 +122,19 @@ function DangerCard({ onGone }: { onGone: (scope?: 'global' | 'local') => Promis
           <TriangleAlert className="size-4 text-destructive" /> Delete account
         </CardTitle>
         <CardDescription className="text-pretty">
-          Removes your profile, your places, every check-in and every break, and the
-          sign-in itself. It cannot be undone - not by you and not by us. Download
-          your data first if you want to keep it.
+          {ACCOUNT_DELETION_ENABLED
+            ? 'Removes your profile, your places, every check-in and every break, and the sign-in itself. It cannot be undone - not by you and not by us. Download your data first if you want to keep it.'
+            : 'Deleting your account is switched off for now. You can still download your data above.'}
         </CardDescription>
       </CardHeader>
 
       <AlertDialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setTyped(''); }}>
         <AlertDialogTrigger asChild>
-          <Button variant="outline" className="w-fit border-destructive/40 text-destructive hover:bg-destructive/10">
+          <Button
+            variant="outline"
+            className="w-fit border-destructive/40 text-destructive hover:bg-destructive/10"
+            disabled={!ACCOUNT_DELETION_ENABLED}
+          >
             Delete my account
           </Button>
         </AlertDialogTrigger>

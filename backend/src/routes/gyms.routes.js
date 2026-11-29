@@ -12,16 +12,29 @@ const COLUMNS = 'id, name, address, latitude, longitude, radius_meters, accent, 
 const latitude = z.number().min(-90).max(90);
 const longitude = z.number().min(-180).max(180);
 
+const radiusMeters = z.number().int().min(1).max(5000);
+const accent = z.enum(['peach', 'sage', 'lavender', 'sky', 'butter', 'blush']);
+
 const gymBody = z.object({
   name: z.string().trim().min(1, 'Give it a name.').max(80),
   address: z.string().trim().max(300).optional().nullable(),
   latitude,
   longitude,
-  radiusMeters: z.number().int().min(1).max(5000).default(2),
-  accent: z.enum(['peach', 'sage', 'lavender', 'sky', 'butter', 'blush']).default('peach'),
+  radiusMeters: radiusMeters.default(2),
+  accent: accent.default('peach'),
 });
 
-const gymPatch = gymBody.partial().extend({ isActive: z.boolean().optional() })
+/**
+ * .partial() keeps the defaults above, and zod 4 fills them in for any field
+ * that was not sent - so flipping `isActive` would also write a 2 m fence and
+ * a peach accent. Both are redeclared without one: in a PATCH, absent has to
+ * mean "leave it alone".
+ */
+const gymPatch = gymBody.partial().extend({
+  radiusMeters: radiusMeters.optional(),
+  accent: accent.optional(),
+  isActive: z.boolean().optional(),
+})
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 
 const coords = z.object({
