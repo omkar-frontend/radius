@@ -52,6 +52,9 @@ export default function App() {
       <Toaster
         theme={resolved}
         position="bottom-center"
+        // Clear of the phone dock; --dock-clearance is 0 wherever there isn't one.
+        offset={{ bottom: 'calc(24px + var(--dock-clearance))' }}
+        mobileOffset={{ bottom: 'calc(16px + var(--dock-clearance))' }}
         toastOptions={{
           style: {
             borderRadius: '1.25rem',

@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { BookHeart, CalendarRange, LogOut, MapPin, Settings, Sun } from 'lucide-react';
 import { toast } from 'sonner';
 import { BlobField } from '@/components/art/blob-field';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { ThemeOptions, ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -17,6 +17,44 @@ const NAV = [
   { to: '/journal', label: 'Journal', icon: BookHeart, end: false },
   { to: '/year', label: 'Year', icon: CalendarRange, end: false },
 ];
+
+/**
+ * The phone's navigation: a pill floating in thumb reach. The header cannot
+ * hold four labelled tabs next to everything else below `sm`, and unlabelled
+ * ones were a row of lookalike icons. Its height is --dock-height in
+ * index.css, which page padding and toasts also use to stay clear of it.
+ */
+function Dock() {
+  return (
+    <nav
+      aria-label="Main"
+      data-dock
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden"
+    >
+      <div className="card-soft pointer-events-auto mx-auto grid h-(--dock-height) max-w-sm grid-cols-4 gap-1 rounded-full p-1.5">
+        {NAV.map(({ to, label, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={({ isActive }) =>
+              cn(
+                'flex flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-bold transition-colors',
+                'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45',
+                isActive
+                  ? 'bg-primary/18 text-foreground [&_svg]:text-primary'
+                  : 'text-muted-foreground',
+              )
+            }
+          >
+            <Icon className="size-5" aria-hidden />
+            {label}
+          </NavLink>
+        ))}
+      </div>
+    </nav>
+  );
+}
 
 export function AppShell() {
   const { profile, user, signOut } = useAuth();
@@ -33,15 +71,15 @@ export function AppShell() {
       <BlobField />
 
       <header className="sticky top-0 z-40 px-4 pt-4">
-        <div className="card-soft mx-auto flex max-w-5xl items-center gap-2 rounded-full px-2 py-2 sm:gap-3 sm:px-3">
-          <NavLink to="/" className="flex shrink-0 items-center gap-2 pr-0 pl-1 sm:pr-1 sm:pl-2">
+        <div className="card-soft mx-auto flex max-w-5xl items-center gap-2 rounded-full px-2 py-1.5 sm:gap-3 sm:px-3 sm:py-2">
+          <NavLink to="/" className="flex min-h-11 shrink-0 items-center gap-2 pr-1 pl-2 sm:min-h-0">
             <span className="animate-sway text-xl leading-none select-none">🌻</span>
-            <span className="font-display hidden text-lg font-semibold tracking-tight sm:block">
+            <span className="font-display text-lg font-semibold tracking-tight">
               ra<span className="text-primary">dius</span>
             </span>
           </NavLink>
 
-          <nav className="bg-muted/60 mx-auto flex items-center gap-0.5 rounded-full p-0.5 sm:gap-1 sm:p-1">
+          <nav aria-label="Main" className="bg-muted/60 mx-auto hidden items-center gap-1 rounded-full p-1 sm:flex">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
@@ -49,34 +87,28 @@ export function AppShell() {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center justify-center gap-1.5 rounded-full font-bold transition-all',
-                    // Without its label a nav item is just an icon, and a squat
-                    // pill around one reads as smaller than the round buttons
-                    // beside it. On phones it becomes a circle of its own, the
-                    // same shape and weight as those; the label and the wider
-                    // pill come back as soon as there is room for them.
-                    'size-9 sm:size-auto sm:px-3.5 sm:py-1.5 sm:text-sm',
+                    'flex items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold transition-all',
                     isActive
                       ? 'bg-card text-foreground shadow-sm'
                       : 'text-muted-foreground hover:text-foreground',
                   )
                 }
               >
-                <Icon className="size-[1.15rem] sm:size-4" />
-                <span className="hidden sm:inline">{label}</span>
+                <Icon className="size-4" />
+                {label}
               </NavLink>
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <ThemeToggle />
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0">
+            <ThemeToggle className="hidden sm:inline-flex" />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
                   size="icon"
                   aria-label="Your account"
-                  className="text-lg"
+                  className="size-11 text-lg sm:size-10"
                 >
                   {profile?.avatar_emoji ?? '🌿'}
                 </Button>
@@ -90,6 +122,12 @@ export function AppShell() {
                 <DropdownMenuItem onSelect={() => navigate('/settings')}>
                   <Settings /> Settings
                 </DropdownMenuItem>
+                {/* Phones have no theme button in the header; it lives here. */}
+                <div className="sm:hidden">
+                  <DropdownMenuSeparator />
+                  <ThemeOptions />
+                  <DropdownMenuSeparator />
+                </div>
                 <DropdownMenuItem onSelect={handleLogout}>
                   <LogOut /> Sign out
                 </DropdownMenuItem>
@@ -103,9 +141,11 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <footer className="pb-8 text-center text-xs font-semibold text-muted-foreground/60">
+      <footer className="pb-[calc(2rem+var(--dock-clearance))] text-center text-xs font-semibold text-muted-foreground/60">
         move gently, show up often 🌿
       </footer>
+
+      <Dock />
     </div>
   );
 }
